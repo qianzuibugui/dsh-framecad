@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { PROFILE_LIBRARY, profileDef, profilePoints, profilePointsPy, profileArea, PITCH_MM } from '../lib/profiles.js';
 import { validateFrameArgs, computeLayout, computeBom, buildFrameScript } from '../lib/frame.js';
-import { parseHeadlessMarker, buildScript, freecadCmdCandidates, headlessFailCode } from '../lib/headless.js';
-import { ok, fail, invalidArgs } from '../lib/envelope.js';
+import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
+import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
 let passed = 0;
 const failures = [];
@@ -87,7 +87,7 @@ t('frame: computeBom 切割合并 + 连接件估算 + 总重', () => {
     assert.equal(bom.weight_kg, Number((bom.total_length_mm / 1000 * 0.52).toFixed(2)));
 });
 
-t('frame: buildFrameScript 含截面面生成 / 拉伸 / 存盘 / 导出 / 回读校验', () => {
+t('frame: buildFrameScript 含截面面生成 / 拉伸 / 存盘 / 导出 / 回读校验 + 标记协议', () => {
     const args = { width: 400, height: 600, depth: 300, profile: '2020', levels: 2, name: 'TestFrame' };
     const script = buildFrameScript(args, computeLayout(args), { dir: 'C:/out', fcstd: 'C:/out/TestFrame.FCStd', step: 'C:/out/TestFrame.step' });
     assert.ok(script.includes('Part.makePolygon'));
@@ -95,31 +95,27 @@ t('frame: buildFrameScript 含截面面生成 / 拉伸 / 存盘 / 导出 / 回�
     assert.ok(script.includes('doc.saveAs'));
     assert.ok(script.includes('Part.export'));
     assert.ok(script.includes('Part.read'));
-    assert.ok(script.includes('fc_hl_emit'));
+    assert.ok(script.includes('FRAMECAD_JSON'));
+    assert.ok(script.includes('FRAMECAD_ERR'));
+    assert.ok(script.startsWith('try:'));
+    assert.ok(script.includes('except Exception:'));
 });
 
-t('headless: parseHeadlessMarker 取最后一个标记行', () => {
-    assert.deepEqual(parseHeadlessMarker('noise\nFC_HL_JSON{"ok": true}\nFC_HL_JSON{"ok": false, "error": "x"}\n'), { ok: false, error: 'x' });
-    assert.equal(parseHeadlessMarker('no marker'), null);
-    assert.equal(parseHeadlessMarker('FC_HL_JSON{bad json}'), null);
+t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {
+    assert.deepEqual(parseExecMarker('noise\nFRAMECAD_JSON{"ok": true, "solids": 16}', 'FRAMECAD_JSON', 'FRAMECAD_ERR'),
+        { state: 'json', value: { ok: true, solids: 16 } });
+    assert.deepEqual(parseExecMarker('FRAMECAD_ERR{"message": "boom"}', 'FRAMECAD_JSON', 'FRAMECAD_ERR'),
+        { state: 'err', message: 'boom' });
+    assert.equal(parseExecMarker('nothing', 'FRAMECAD_JSON', 'FRAMECAD_ERR').state, 'none');
 });
 
-t('headless: buildScript 带 gbk 重配置 + 双通道 emit + 异常兜底', () => {
-    const s = buildScript('print("hi")');
-    assert.ok(s.includes('reconfigure(encoding="utf-8"'));
-    assert.ok(s.includes('FC_HL_JSON'));
-    assert.ok(s.includes('.result.json'));
-    assert.ok(s.includes('except Exception:'));
-    assert.ok(s.includes('    print("hi")'));
-});
-
-t('headless: freecadCmdCandidates 优先级 config → env → 扫描', () => {
-    const list = freecadCmdCandidates('C:/cfg/freecadcmd.exe', { 'ProgramFiles': 'C:/PF', 'LOCALAPPDATA': 'C:/LA' });
-    assert.equal(list[0].p, 'C:/cfg/freecadcmd.exe');
-    const withEnv = freecadCmdCandidates('', { FC_FREECAD_CMD: 'C:/env/freecadcmd.exe', 'ProgramFiles': 'C:/PF' });
-    assert.equal(withEnv[0].p, 'C:/env/freecadcmd.exe');
-    assert.equal(headlessFailCode('timeout'), 'HEADLESS_TIMEOUT');
-    assert.equal(headlessFailCode('weird'), 'HEADLESS_INTERNAL');
+t('rpc: 片段用 xmlrpc.client + stdin JSON 负载；findPython 返回字符串', () => {
+    assert.ok(RPC_SNIPPET.includes('xmlrpc.client'));
+    assert.ok(RPC_SNIPPET.includes('json.load(sys.stdin)'));
+    assert.equal(typeof findPython(), 'string');
+    assert.equal(rpcFailCode('unreachable'), 'RPC_UNREACHABLE');
+    assert.equal(rpcFailCode('timeout'), 'RPC_TIMEOUT');
+    assert.equal(rpcFailCode('weird'), 'RPC_FAILED');
 });
 
 t('envelope: ok/fail 码表语义校验 + invalidArgs', () => {

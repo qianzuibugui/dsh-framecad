@@ -4,15 +4,15 @@
 
 ## 通道
 
-- **仅 freecadcmd 无头**：`lib/headless.js` 自带实现（候选探测 config → `FC_FREECAD_CMD` → 安装目录扫描；`FC_HL_JSON` 结果标记 + `.result.json` 双通道兜底；未捕获异常 exit code 仍是 0，只认标记）。
-- 不依赖 FreeCADMCP addon，不依赖 `dsh-freecad-plugin` 的任何代码；`fr_health` 探测失败给修法。
+- **仅 FreeCADMCP addon GUI 通道**：`lib/rpc.js` 自带精简实现（Python 片段经 stdin 收 JSON 负载直连 XML-RPC，一次 spawn 一次调用，无 daemon）；`fr_health` 探 ping + `get_rpc_status`。
+- 不依赖 `dsh-freecad-plugin` 的任何代码；架子生成是一次性批量活，一次只跑一个插件时无通道冲突。
 
 ## 工具面
 
 | 工具 | 模式 | 说明 |
 |---|---|---|
-| `fr_health` | 读 | freecadcmd.exe 探测（found / not_found + fix） |
-| `fr_frame` | 写 | W/H/D（20mm 节距整数倍）+ levels + profile → 框架装配 + STEP/FCStd + BOM；回读实体数与包围盒验收 |
+| `fr_health` | 读 | ping + `get_rpc_status`（RPC 可达性 / addon 版本 / GUI dispatch） |
+| `fr_frame` | 写 | W/H/D（20mm 节距整数倍）+ levels + profile → GUI 线程建装配 + STEP/FCStd + BOM；回读实体数与包围盒验收 |
 
 ## 领域模型
 
@@ -23,5 +23,5 @@
 ## 已知边界
 
 - 不做承重 / 扭矩 / 挠度校核（需厂商载荷表）；连接件为估算口径。
-- 无 GUI 视口截图与 TechDraw（GUI-only）；精调请用 `dsh-freecad-plugin` 打开生成的 `.FCStd`。
-- 同文档并发写会互相覆盖（无头进程串行调用）。
+- 无视口截图能力（GUI 工具 `fc_rt_see` 在 freecad 插件里）；精调请用 `dsh-freecad-plugin` 打开生成的 `.FCStd`。
+- GUI 通道需要 FreeCAD 正在运行且 FreeCADMCP addon 已加载（`auto_start_rpc`）；`fr_health` 探测失败给修法。

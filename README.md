@@ -7,8 +7,8 @@
 ## 独立性
 
 - 与 `dsh-freecad-plugin` **完全独立**：不 import 其任何代码，独立的 market-entry / CHANGELOG / 测试。
-- 只走 **freecadcmd 无头通道**：不需要 FreeCADMCP addon，不需要 GUI 会话；生成结果可用 `dsh-freecad-plugin` 的 GUI 工具打开精调。
-- 工具面：`fr_health`（freecadcmd 探测）、`fr_frame`（框架契约 op）。
+- 走 **FreeCADMCP addon GUI 通道**（自带精简 RPC 客户端，一次 spawn 直连，无 daemon）：需要 FreeCAD 正在运行且 addon 已加载（`auto_start_rpc`）。
+- 工具面：`fr_health`（RPC/addon 就绪探测）、`fr_frame`（框架契约 op）。
 
 ## 快速开始
 
@@ -29,5 +29,5 @@ fr_frame(width=1200, height=800, depth=600, profile="2020", levels=2, name="Shel
 
 ```bash
 npm test            # unit + host
-npm run test:headless  # freecadcmd 真跑小框架（需本机装 FreeCAD）
+npm run test:e2e    # GUI e2e：需 FreeCAD 在线 + FreeCADMCP addon
 ```

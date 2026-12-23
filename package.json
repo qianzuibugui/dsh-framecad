@@ -7,7 +7,7 @@
   "repository": { "type": "git", "url": "https://github.com/qianzuibugui/dsh-framecad.git" },
   "homepage": "https://github.com/qianzuibugui/dsh-framecad#readme",
   "engines": { "node": ">=24.9.0", "dsh": "^0.3.0-rc.3" },
-  "description": "DSH × FrameCAD：铝型材框架设计插件（dsh-framecad，2 个 fr_* 工具，走 freecadcmd 无头通道，不依赖 FreeCADMCP addon）——fr_health（freecadcmd 探测）、fr_frame（W/H/D + 层数 + 截面 → 框架装配 + STEP/FCStd + BOM 清单，带节距对齐与干涉验收）。完全独立于 dsh-freecad-plugin：无 GUI 通道、无 daemon，生成结果可用 dsh-freecad-plugin 的 GUI 工具打开精调。",
+  "description": "DSH × FrameCAD：铝型材框架设计插件（dsh-framecad，2 个 fr_* 工具，走 FreeCADMCP addon GUI 通道）——fr_health（RPC/addon 就绪探测）、fr_frame（W/H/D + 层数 + 截面 → GUI 线程建装配 + STEP/FCStd + BOM 清单，带节距对齐与回读验收）。与 dsh-freecad-plugin 完全独立：不 import 其代码、自带精简 RPC 客户端；一次只跑一个插件时无通道冲突。",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -31,8 +31,8 @@
   "keywords": ["dsh", "freecad", "aluminum-extrusion", "frame", "rack", "bom", "headless"],
   "scripts": {
     "test": "node tests/unit.mjs && node tests/host.mjs",
-    "test:headless": "node tests/e2e-headless.mjs",
-    "test:all": "node tests/unit.mjs && node tests/host.mjs && node tests/e2e-headless.mjs"
+    "test:e2e": "node tests/e2e.mjs",
+    "test:all": "node tests/unit.mjs && node tests/host.mjs && node tests/e2e.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": ">=0.0.1-rc <2",

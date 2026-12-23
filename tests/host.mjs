@@ -3,9 +3,10 @@
  * 跑法：node tests/host.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createToolSpecs, VERSION } from '../lib/tool-specs.js';
-import { findFreecadCmd, __resetFreecadCmdCache } from '../lib/headless.js';
 import { profileDef } from '../lib/profiles.js';
 
 let passed = 0;
@@ -60,11 +61,45 @@ ta('host: fr_frame 参数校验（节距 / 截面 / 层数 / timeout）不发起
     assert.equal(bad4.code, 'INVALID_ARGS');
 });
 
-ta('host: freecadcmd 探测层：existsImpl 全否 → null（fr_health 据此报 HEADLESS_CHANNEL）', async () => {
-    __resetFreecadCmdCache();
-    assert.equal(findFreecadCmd({ configured: 'C:/cfg/freecadcmd.exe', existsImpl: () => false }), null);
+ta('host: fr_health 注入假 RPC：ping+status ok / ping 失败 → RPC_UNREACHABLE', async () => {
+    const good = createToolSpecs({ get: () => undefined }, {
+        rpcImpl: async (method) => method === 'ping'
+            ? { ok: true, result: 'pong' }
+            : { ok: true, result: { addon_version: 't', protocol_version: '7', gui_dispatch: { state: 'healthy', ready: true, queued_tasks: 0 } } },
+    });
+    const h = good.find((s) => s.spec.name === 'fr_health').spec;
+    const r = await h.execute({});
+    assert.equal(r.ok, true);
+    assert.ok(r.text.includes('addon: t'));
+    const bad = createToolSpecs({ get: () => undefined }, {
+        rpcImpl: async () => ({ ok: false, kind: 'unreachable', error: 'Connection refused' }),
+    });
+    const r2 = await bad.find((s) => s.spec.name === 'fr_health').spec.execute({});
+    assert.equal(r2.ok, false);
+    assert.equal(r2.code, 'RPC_UNREACHABLE');
     assert.ok(profileDef('2020')); // 截面库可达
-    __resetFreecadCmdCache();
+});
+
+ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_PASS + BOM 落盘', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'framecad-host-'));
+    try {
+        const fake = createToolSpecs({ get: () => undefined }, {
+            rpcImpl: async (method, args) => {
+                assert.equal(method, 'execute_code');
+                assert.ok(String(args[0]).includes('Part.makePolygon'));
+                return { ok: true, result: { success: true, message: 'FRAMECAD_JSON{"ok": true, "doc": "HostFrame", "parts": 16, "solids": 16, "bbox": [400, 300, 600], "fcstd": "' + path.join(dir, 'HostFrame.FCStd').replace(/\\/g, '/') + '", "step": "' + path.join(dir, 'HostFrame.step').replace(/\\/g, '/') + '"}' } };
+            },
+        });
+        const r = await fake.find((s) => s.spec.name === 'fr_frame').spec.execute({
+            width: 400, height: 600, depth: 300, profile: '2020', levels: 2, name: 'HostFrame', out_dir: dir,
+        });
+        assert.equal(r.ok, true, r.text);
+        assert.equal(r.code, 'FRAME_PASS');
+        assert.equal(r.bom.cuts.find((c) => c.length === 600).qty, 4);
+        assert.ok(existsSync(path.join(dir, 'HostFrame.bom.json')));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 for (const [name, fn] of asyncQueue) {
