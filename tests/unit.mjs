@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { PROFILE_LIBRARY, profileDef, profilePoints, profilePointsPy, profileArea, PITCH_MM } from '../lib/profiles.js';
 import { validateFrameArgs, computeLayout, computeBom, buildFrameScript } from '../lib/frame.js';
 import { connectorParams, computeConnectors, assertPitchAlignment, CONNECTOR_ARM_MM, CONNECTOR_HOLE_OFFSETS } from '../lib/connectors.js';
+import { computePanels, PANEL_DEFAULT_THICKNESS_MM } from '../lib/panels.js';
 import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
 import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
@@ -55,6 +56,12 @@ t('frame: validateFrameArgs 拒绝非节距/非法层数/未知截面/过小尺�
     assert.equal(validateFrameArgs({ width: 80, height: 800, depth: 600, profile: '2020', levels: 2 }).ok, false);
     assert.equal(validateFrameArgs({ width: 1200, height: 240, depth: 600, profile: '2020', levels: 3 }).ok, false);
     assert.equal(CONNECTOR_ARM_MM, 60);
+    // 层板：shelf 非法 / 厚度过大（顶到上一层梁）拒绝
+    assert.equal(validateFrameArgs({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, shelf: 'wood' }).ok, false);
+    assert.equal(validateFrameArgs({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, panel_thickness: 180 }).ok, false);
+    assert.equal(validateFrameArgs({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, panel_thickness: 170 }).ok, true);
+    assert.equal(validateFrameArgs({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, shelf: 'none', panel_thickness: 180 }).ok, true);
+    assert.equal(PANEL_DEFAULT_THICKNESS_MM, 18);
 });
 
 t('frame: computeLayout 立柱 4 + 每层 4 梁，梁长按立柱对应向尺寸留间隙', () => {
@@ -91,6 +98,11 @@ t('frame: computeBom 切割合并 + 连接件实放计数 + 总重', () => {
     assert.equal(bom.connectors.screws, 96);
     assert.equal(bom.connectors.per_joint.t_nuts, 4);
     assert.equal(bom.connectors.estimate, undefined); // 不再是估算
+    assert.equal(bom.panels.count, 2); // 搁板层数 = levels（顶层不铺）
+    assert.equal(bom.panels.thickness_mm, 18);
+    assert.equal(bom.panels.t_nuts, 8); // 每块板 2 根 X 梁 × 2 安装点
+    assert.equal(bom.panels.screws, 8);
+    assert.equal(bom.panels.feet, 4);
     assert.equal(bom.total_length_mm, 4 * 600 + 6 * 360 + 6 * 260);
     assert.equal(bom.weight_kg, Number((bom.total_length_mm / 1000 * 0.52).toFixed(2)));
 });
@@ -104,7 +116,9 @@ t('frame: buildFrameScript 含截面面生成 / 拉伸 / 连接件实放 / 存�
     assert.ok(script.includes('Part.makeCylinder')); // 孔 / 螺栓
     assert.ok(script.includes('_inter')); // 干涉验收
     assert.ok(script.includes('_PART_NAMES'));
-    assert.ok(script.includes('_ok = _sols == ' + (16 + 216))); // 型材 16 + 连接件 216
+    assert.ok(script.includes('_ok = _sols == ' + (16 + 216 + 2 + 16 + 4))); // 型材 16 + 连接件 216 + 层板 2 + 安装件 16 + 底脚 4
+    assert.ok(script.includes('Panel_1'));
+    assert.ok(script.includes('Foot_1'));
     assert.ok(script.includes('doc.saveAs'));
     assert.ok(script.includes('Part.export'));
     assert.ok(script.includes('Part.read'));
@@ -172,6 +186,35 @@ t('connectors: 托架两板在接缝处重叠（fuse 成单 solid），不侵入
     const sc = cc.parts.find((x) => x.kind === 'screw');
     assert.equal(sc.shaft_h, 12); // 板厚 6 + 槽深 6
     assert.equal(assertPitchAlignment(cc, '4040'), true);
+});
+
+t('panels: 层板尺寸/板底贴梁顶/安装点节距对齐，底脚在立柱底', () => {
+    const args = { width: 600, height: 800, depth: 500, profile: '4040', levels: 2 };
+    const ex = computePanels(args, computeLayout(args));
+    assert.deepEqual(ex.counts, { panels: 2, t_nuts: 8, screws: 8, feet: 4, thickness_mm: 18 });
+    const panel = ex.parts.find((x) => x.kind === 'panel');
+    assert.deepEqual(panel.box.size, [600 - 80, 500, 18]); // (W−2·pw) × D × t
+    const tier = computeLayout(args).tiers[0];
+    assert.equal(panel.box.corner[2], tier.z + 20); // 板底 = 层中心 + ph/2
+    assert.equal(panel.holes.length, 4); // 2 根 X 梁 × 2 安装点
+    // 安装点距梁端面 20mm，y 对准 X 梁中心线 ±(D/2 − ph/2)
+    assert.deepEqual(panel.holes.map((h) => h.origin).sort((a, b) => a[0] - b[0]),
+        [[-240, -230, panel.box.corner[2] + 18.5], [-240, 230, panel.box.corner[2] + 18.5],
+         [240, -230, panel.box.corner[2] + 18.5], [240, 230, panel.box.corner[2] + 18.5]]);
+    const tn = ex.parts.find((x) => x.kind === 'panel_tnut');
+    assert.deepEqual([...tn.box.size].sort((a, b) => a - b), [6, 8, 20]); // 恰填槽 8×6
+    const foot = ex.parts.find((x) => x.kind === 'foot');
+    assert.deepEqual(foot.plate.size, [60, 60, 6]); // max(pw,ph)+20 × 板厚 6
+    assert.equal(foot.plate.corner[2], -6);
+    assert.equal(foot.stem, undefined); // 端盖实心，无插槽杆
+});
+
+t('panels: shelf=none 只出底脚；自定义厚度透传', () => {
+    const args = { width: 400, height: 600, depth: 300, profile: '2020', levels: 2, shelf: 'none' };
+    const ex = computePanels(args, computeLayout(args));
+    assert.deepEqual(ex.counts, { panels: 0, t_nuts: 0, screws: 0, feet: 4, thickness_mm: null });
+    const args2 = { ...args, shelf: 'panel', panel_thickness: 25 };
+    assert.equal(computePanels(args2, computeLayout(args2)).parts.find((x) => x.kind === 'panel').box.size[2], 25);
 });
 
 t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {

@@ -27,7 +27,9 @@ try {
     assert.equal(r.code, 'FRAME_PASS');
     assert.equal(r.result.parts, 4 + 4 * 3); // 4 立柱 + 3 层 × 4 梁
     assert.equal(r.result.connectors, 24 * 9); // 24 接头 ×（1 托架 + 4 T 型螺母 + 4 螺栓）
-    assert.equal(r.result.solids, r.result.parts + r.result.connectors);
+    assert.equal(r.result.panels, 2); // 搁板层数 = levels（顶层不铺）
+    assert.equal(r.result.feet, 4);
+    assert.equal(r.result.solids, r.result.parts + r.result.connectors + r.result.panels + r.result.panels * 8 + r.result.feet); // + 安装件（每块板 4 T 型螺母 + 4 螺栓）
     assert.ok(r.result.interference < 0.01, '连接件与型材干涉超标: ' + r.result.interference);
     assert.ok(Math.abs(r.result.bbox[0] - 600) < 1 && Math.abs(r.result.bbox[1] - 500) < 1 && Math.abs(r.result.bbox[2] - 800) < 1,
         'bbox 与包络不符: ' + JSON.stringify(r.result.bbox));
@@ -44,8 +46,13 @@ try {
     assert.equal(bom.connectors.corner_brackets, 24);
     assert.equal(bom.connectors.t_nuts, 96);
     assert.equal(bom.connectors.screws, 96);
+    assert.equal(bom.panels.count, 2);
+    assert.equal(bom.panels.thickness_mm, 18);
+    assert.equal(bom.panels.t_nuts, 8);
+    assert.equal(bom.panels.screws, 8);
+    assert.equal(bom.panels.feet, 4);
     assert.ok(bom.weight_kg > 0);
-    console.log('E2E_GUI_PASS: 框架 600×800×500 4040×2 层生成（GUI 通道）+ 连接件实放 216 件 + 干涉 ' + r.result.interference + ' + STEP 回读 + BOM 落盘');
+    console.log('E2E_GUI_PASS: 框架 600×800×500 4040×2 层生成（GUI 通道）+ 连接件 216 件 + 层板 2 块 + 底脚 4 个 + 干涉 ' + r.result.interference + ' + STEP 回读 + BOM 落盘');
     console.log('E2E_GUI_DONE');
 } finally {
     rmSync(dir, { recursive: true, force: true });

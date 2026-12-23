@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- **层板与底脚（`lib/panels.js`）**：`fr_frame` 新增 `shelf`（none / panel，默认 panel）与 `panel_thickness`（默认 18mm）。层板只铺搁板层，板底贴 X 梁顶面、每根 X 梁两端 1 安装点（距梁端面 20mm 节距对齐），板孔 + 梁顶槽 T 型螺母 + 螺栓；每根立柱底 1 底脚（方形底板 + 填槽圆柱杆）。
+- BOM 新增 `panels` 段（层板数 / 厚度 / 安装件计数 / 底脚数）；回读 solids 计数与干涉验收纳入层板 / 安装件 / 底脚。
+
+### Changed
+
+- 校验：`shelf` 取值、`panel_thickness` 正数与「< 层间距 − 型材高」（否则顶到上一层梁）。
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

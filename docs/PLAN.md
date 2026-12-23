@@ -1,6 +1,6 @@
 # FrameCAD 开发计划
 
-> 当前版本：v0.1.0（骨架已装 profile 实测通过：`fr_health` + `fr_frame` 生成 1200×800×600 / 2020 / 2 层框架，STEP 回读 + BOM 落盘；GUI-only：自带精简 RPC 客户端，一次 spawn 直连 FreeCADMCP addon，无 daemon、不 import dsh-freecad-plugin 任何代码）。
+> 当前版本：v0.3.0（`fr_health` + `fr_frame`：框架 + 连接件实放 + 层板/底脚，GUI e2e 4040 PASS；GUI-only：自带精简 RPC 客户端，一次 spawn 直连 FreeCADMCP addon，无 daemon、不 import dsh-freecad-plugin 任何代码）。
 
 ## 前置条件（GUI-only 通道）
 
