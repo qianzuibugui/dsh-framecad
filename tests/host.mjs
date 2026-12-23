@@ -22,8 +22,8 @@ const specs = createToolSpecs({ get: () => undefined }, {});
 const names = specs.map((s) => s.spec.name);
 const byName = (name) => specs.find((s) => s.spec.name === name);
 
-t('host: 工具面 2 个，名字唯一', () => {
-    assert.deepEqual([...names].sort(), ['fr_frame', 'fr_health']);
+t('host: 工具面 3 个，名字唯一', () => {
+    assert.deepEqual([...names].sort(), ['fr_bom', 'fr_frame', 'fr_health']);
     assert.equal(new Set(specs.map((s) => s.key)).size, specs.length);
 });
 
@@ -124,6 +124,31 @@ ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_P
         assert.equal(r.bom.board.form_factor, null);
         assert.equal(r.bom.braces.count, 0); // 400×600×300 general：H ≤ 1200 不撑
         assert.ok(existsSync(path.join(dir, 'HostFrame.bom.json')));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+ta('host: fr_bom 纯 JS 写 CSV（不需 FreeCAD）：BOM_PASS + 文件带 UTF-8 BOM + 切割行/余料', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'framecad-bom-'));
+    try {
+        const f = byName('fr_bom');
+        const r = await f.spec.execute({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, name: 'Cut', out_dir: dir, stock_mm: 6000 });
+        assert.equal(r.ok, true, r.text);
+        assert.equal(r.code, 'BOM_PASS');
+        assert.ok(existsSync(path.join(dir, 'Cut.bom.csv')), 'CSV 未落盘');
+        const buf = readFileSync(path.join(dir, 'Cut.bom.csv'));
+        assert.equal(buf[0], 0xEF); assert.equal(buf[1], 0xBB); assert.equal(buf[2], 0xBF); // UTF-8 BOM
+        const text = buf.toString('utf8');
+        assert.ok(text.includes('截面,长度(mm),数量,小计(mm)'), '表头缺失');
+        assert.ok(text.includes('2020,600,4,2400,10,1,0'), '立柱行缺失/余料错: ' + text);
+        assert.equal(r.bom.cuts.length, 3); // 600 / 360 / 260 三种
+        // 参数非法：stock_mm 非正
+        const bad = await f.spec.execute({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, stock_mm: -5 });
+        assert.equal(bad.code, 'INVALID_ARGS');
+        // 框架参数非法透传
+        const bad2 = await f.spec.execute({ width: 410, height: 600, depth: 300, profile: '2020', levels: 2 });
+        assert.equal(bad2.code, 'INVALID_ARGS');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

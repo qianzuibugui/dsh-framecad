@@ -9,6 +9,7 @@ import { connectorParams, computeConnectors, assertPitchAlignment, CONNECTOR_ARM
 import { computePanels, PANEL_DEFAULT_THICKNESS_MM } from '../lib/panels.js';
 import { computeMotherboard, FORM_FACTORS, boardStandoffX } from '../lib/motherboard.js';
 import { computeBraces, braceGeometry, bracePolicy, profileSeries, LOAD_CLASSES, LOAD_CLASS_DEFAULT, RECOMMENDED_SERIES, BRACE_AUTO_HEIGHT_MM } from '../lib/braces.js';
+import { buildBomCsv, STOCK_MM_DEFAULT } from '../lib/bomcsv.js';
 import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
 import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
@@ -382,6 +383,37 @@ t('braces: 脚本含 Brace 杆件（拉伸+槽口）/ T 型螺母 / 螺栓 + sol
 function braceAngleExpected(args) {
     return (Math.atan2(args.height - 3 * 40, args.width - 40) * 180 / Math.PI).toFixed(2);
 }
+
+t('bomcsv: 切割行 + 余料提示（每根可裁/需根数/每根余料）+ 默认 stock + 长于原料显Flag', () => {
+    const bom = {
+        cuts: [
+            { profile: '2020', length: 600, qty: 4 },
+            { profile: '2020', length: 260, qty: 6 },
+        ],
+        total_length_mm: 4 * 600 + 6 * 260,
+        weight_kg: 1.23,
+    };
+    const csv = buildBomCsv(bom, { stock_mm: 6000 });
+    const rows = csv.trim().split('\r\n');
+    assert.ok(rows[0].startsWith('截面,长度(mm),数量,小计(mm),每根可裁(6000mm),需根数,每根余料(mm)'), rows[0]);
+    // 600：每根可裁 10、需根数 ceil(4/10)=1、余料 0
+    assert.ok(rows[1].includes('2020,600,4,2400,10,1,0'), rows[1]);
+    // 260：每根可裁 23、需根数 1、余料 20
+    assert.ok(rows[2].includes('2020,260,6,1560,23,1,20'), rows[2]);
+    // 尾部汇总
+    assert.ok(rows.some((r) => r.startsWith('总长(mm),3960')), JSON.stringify(rows));
+    assert.ok(rows.some((r) => r.startsWith('预估重量(kg),1.23')));
+    assert.ok(rows.some((r) => r.startsWith('原料长度(mm/根),6000')));
+    // 默认 stock（不传）→ 6000
+    assert.ok(buildBomCsv(bom).includes('每根可裁(6000mm)'));
+    // 非法 stock → 回退默认
+    assert.ok(buildBomCsv(bom, { stock_mm: -1 }).includes('每根可裁(6000mm)'));
+    // 单根长于原料 → 每根可裁 0、需根数=qty、负余料显Flag
+    const long = buildBomCsv({ cuts: [{ profile: '2020', length: 6500, qty: 2 }], total_length_mm: 13000, weight_kg: 6.76 }, { stock_mm: 6000 });
+    const lrow = long.trim().split('\r\n')[1];
+    assert.ok(lrow.includes('2020,6500,2,13000,0,2,-500'), lrow);
+    assert.equal(STOCK_MM_DEFAULT, 6000);
+});
 
 t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {
     assert.deepEqual(parseExecMarker('noise\nFRAMECAD_JSON{"ok": true, "solids": 16}', 'FRAMECAD_JSON', 'FRAMECAD_ERR'),
