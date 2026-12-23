@@ -3,11 +3,12 @@
  * 跑法：node tests/host.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createToolSpecs, VERSION } from '../lib/tool-specs.js';
 import { profileDef } from '../lib/profiles.js';
+import { parseSkillFrontmatter, readBundledSkill, createBundledSkillProvider, registerBundledSkill, BUNDLED_SKILL_PROVIDER } from '../lib/skill.js';
 
 let passed = 0;
 const failures = [];
@@ -172,6 +173,55 @@ ta('host: fr_drawing 纯 JS 写 SVG（不需 FreeCAD）：DRAWING_PASS + 文件�
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
+});
+
+ta('host: 随包 skill 注册——frontmatter 解析 / SKILL.md 读取 / provider async / registerProvider 挂载 / 非法回退 null', async () => {
+    // frontmatter 解析
+    const fm = parseSkillFrontmatter('---\nname: x-y\ndescription: desc\n---\nbody-here');
+    assert.equal(fm.meta.name, 'x-y');
+    assert.equal(fm.meta.description, 'desc');
+    assert.ok(fm.body.includes('body-here'));
+    assert.deepEqual(parseSkillFrontmatter('no frontmatter').meta, {});
+    // 随包 SKILL.md 真文件
+    const sk = readBundledSkill();
+    assert.ok(sk, '随包 skills/framecad/SKILL.md 应可读且 frontmatter 合法');
+    assert.equal(sk.name, 'framecad');
+    assert.ok(sk.description.length > 10);
+    assert.ok(sk.content.includes('FrameCAD'));
+    // 非法回退：name 带空格 / 缺 description → null
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'framecad-skill-'));
+    try {
+        writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: Bad Name\ndescription: d\n---\nx\n', 'utf8');
+        assert.equal(readBundledSkill(path.join(dir, 'SKILL.md')), null);
+        writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: ok-name\n---\nx\n', 'utf8');
+        assert.equal(readBundledSkill(path.join(dir, 'SKILL.md')), null);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+    // provider：list/get 必须 async（宿主 .then()）+ 形状
+    const prov = createBundledSkillProvider();
+    assert.ok(prov);
+    assert.equal(prov.name, BUNDLED_SKILL_PROVIDER);
+    const p1 = prov.list(); assert.ok(p1 instanceof Promise);
+    const list = await p1;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].name, 'framecad');
+    assert.equal(list[0].source, 'bundled');
+    assert.equal(list[0].provider, BUNDLED_SKILL_PROVIDER);
+    const g1 = prov.get(); assert.ok(g1 instanceof Promise);
+    const got = await g1;
+    assert.ok(got.content.includes('FrameCAD'));
+    // registerBundledSkill：ctx.inject(['skills']) → c.skills.registerProvider(thunk)
+    let registered = null;
+    const warned = [];
+    registerBundledSkill({
+        inject: (deps, cb) => cb({ skills: { registerProvider: (thunk) => { registered = thunk(); } } }),
+        logger: { warn: (m) => warned.push(m) },
+    });
+    assert.ok(registered, 'registerProvider 应被调用');
+    assert.deepEqual(warned, []);
+    const lp = await registered.list();
+    assert.equal(lp[0].name, 'framecad');
 });
 
 for (const [name, fn] of asyncQueue) {

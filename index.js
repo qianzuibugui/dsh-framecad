@@ -9,6 +9,7 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { createToolSpecs, VERSION } from './lib/tool-specs.js';
 import { Config } from './lib/config.js';
+import { registerBundledSkill } from './lib/skill.js';
 
 export const name = 'dsh-framecad';
 export const inject = ['tools'];
@@ -24,6 +25,9 @@ export function apply(ctx, config) {
                 (e instanceof Error ? e.message : String(e)));
         }
     }
+    // 随包 skill 自动注册（可选能力；失败只告警，不影响工具面）。
+    // 宿主 skills 注册表只认 registerProvider 挂上来的 provider，盘上 SKILL.md 不会自动进目录。
+    registerBundledSkill(ctx);
 }
 
 export const __internals = { VERSION };
