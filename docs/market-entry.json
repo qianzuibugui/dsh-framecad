@@ -2,10 +2,16 @@
   "name": "dsh-framecad",
   "repository": { "type": "git", "url": "https://github.com/qianzuibugui/dsh-framecad.git" },
   "description": {
-    "en": "FrameCAD: aluminum extrusion frame design with 2 fr_* tools on the FreeCADMCP addon GUI channel — fr_health (RPC/addon readiness probe) and fr_frame (overall size + levels + profile → post-and-beam assembly .FCStd + STEP + BOM cut list, with pitch-alignment and readback gates). Fully independent of dsh-freecad-plugin; no shared code.",
-    "zh": "FrameCAD：铝型材框架设计，2 个 fr_* 工具走 FreeCADMCP addon GUI 通道——fr_health（RPC/addon 就绪探测）与 fr_frame（外形尺寸 + 层数 + 截面 → 立柱+横梁装配 .FCStd + STEP + BOM 切割清单，带节距对齐与回读验收）。与 dsh-freecad-plugin 完全独立，不共享代码。"
+    "en": "FrameCAD: aluminum extrusion frame design with 4 fr_* tools — fr_health (RPC/addon readiness + execute_code probe), fr_frame (overall size + levels + profile + shelf + motherboard + load class → post-and-beam assembly .FCStd + STEP + BOM, with per-joint connectors / shelves / motherboard plate / diagonal braces and pitch-alignment, interference and readback gates), fr_bom (cut-list CSV with offcut hints, pure JS, no FreeCAD) and fr_drawing (2D front/side wireframe SVG with dimensions, pure JS). Sizes are 20mm-pitch multiples. Fully independent of dsh-freecad-plugin; no shared code.",
+    "zh": "FrameCAD：铝型材框架设计，4 个 fr_* 工具——fr_health（RPC/addon 就绪 + execute_code 探针）、fr_frame（外形尺寸 + 层数 + 截面 + 层板 + 主板 + 载荷分级 → 立柱+横梁装配 .FCStd + STEP + BOM，含按接头实放的连接件/层板/主板安装板/对角拉杆，带节距对齐、干涉与回读验收）、fr_bom（切割清单 CSV + 余料提示，纯 JS 不需 FreeCAD）、fr_drawing（2D 前视/侧视线框 SVG + 尺寸标注，纯 JS）。尺寸一律 20mm 节距整数倍。与 dsh-freecad-plugin 完全独立，不共享代码。"
   },
   "versions": [
-    { "version": "0.1.0", "notes": "首版（独立 bundle，与 dsh-freecad-plugin 零耦合）：GUI 通道自带精简 RPC 客户端 + fr_health / fr_frame（2020/2040/2060/4040/4545/4080 截面库、butt 接布局、切割清单 BOM、回读验收）。" }
+    { "version": "1.0.0", "notes": "发布里程碑：随包 skill framecad（SOP：任务卡 → fr_health → fr_frame 生成 → BOM/CSV/SVG 复核 → GUI 视口复核）+ release:check 门禁（版本三处一致 → unit/host → GUI e2e，FreeCAD 离线则 SKIP）；工具面 4 个（fr_health / fr_frame / fr_bom / fr_drawing）。" },
+    { "version": "0.6.0", "notes": "交付增强：fr_health 加 execute_code 空脚本执行探针（软信号，⚠ 不翻 ok）；fr_bom 切割清单 CSV 下料单（lib/bomcsv.js，按截面+长度分组 + 余料提示 stock_mm 默认 6000，UTF-8 BOM，纯 JS）；fr_drawing 2D 展开图 SVG（lib/drawing.js，前视 X-Z/侧视 Y-Z 线框 + W/H/D 标注，斜拉杆按 load_class 门控，纯 JS）。工具面 2→4。" },
+    { "version": "0.5.0", "notes": "对角拉杆与载荷分级：load_class（light/general/heavy）决定后侧外面斜撑——light 不撑 / general H>1200 自动撑 / heavy 恒撑；截面同框架，每端 T 型螺母进立柱外侧槽 + 同轴螺栓；截面系列建议（20/40/45）仅报告；净空校验（端面半展不侵入梁带）。只做几何与净空粗判，不做挠度/扭矩/屈曲校核。" },
+    { "version": "0.4.0", "notes": "PC 机箱模式：主板安装板 board（none/atx/matx/itx）——竖直板贴前侧 X 梁内表面，支架 x 20mm 节距对齐、支架行取板高内层中心线、T 型螺母恰填梁内槽；主板本体不建模（标准铜柱固定）。BOM board 段；干涉/solids 验收纳入。" },
+    { "version": "0.3.0", "notes": "层板与底脚：shelf（none/panel）+ panel_thickness——层板只铺搁板层、板底贴 X 梁顶面、每梁两端安装点距梁端面 20mm 节距对齐 + 梁顶槽 T 型螺母/回转螺栓；每立柱底 1 方形底脚板。BOM panels 段。" },
+    { "version": "0.2.0", "notes": "连接件实放：角托架/T 型螺母/螺栓简化模型库（lib/connectors.js，按截面系列参数化 20 系列 4mm/M5、40 系列 6mm/M8，臂长 60、孔位 20mm 节距）；每梁端 1 角托架 + 4 T 型螺母 + 4 螺栓实放；干涉 < 0.01 mm³ 与回读 solids 验收；包围盒仅算型材。" },
+    { "version": "0.1.0", "notes": "首版（独立 bundle，与 dsh-freecad-plugin 零耦合）：GUI 通道自带精简 RPC 客户端（一次 spawn 直连，无 daemon）+ fr_health / fr_frame（2020/2040/2060/4040/4545/4080 截面库、butt 接布局、切割清单 BOM、回读验收）。" }
   ]
 }

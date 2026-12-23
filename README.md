@@ -2,7 +2,7 @@
 
 铝型材框架设计插件：给外形尺寸、层数与截面，生成立柱+横梁装配（`.FCStd` + STEP）、BOM 切割清单、切割清单 CSV 下料单与 2D 展开图 SVG。
 
-**当前版本：v0.6.0**（4 个 `fr_*` 工具）
+**当前版本：v1.0.0**（4 个 `fr_*` 工具）
 
 ## 独立性
 
@@ -38,4 +38,11 @@ fr_drawing(width=1200, height=800, depth=600, profile="2020", levels=2, name="Sh
 ```bash
 npm test            # unit + host
 npm run test:e2e    # GUI e2e：需 FreeCAD 在线 + FreeCADMCP addon
+npm run release:check  # 发布门禁：版本三处一致 → unit/host → e2e（离线 SKIP）
 ```
+
+## 发布
+
+- 随包 skill `framecad`（`skills/framecad/SKILL.md`）：使用 SOP，随 bundle 装配可被 DSH 发现。
+- 门禁 `npm run release:check`：版本三处一致 → unit / host → GUI e2e（FreeCAD 离线则 SKIP）。
+- 发布：GitHub Release + 插件市场索引（手动；本插件不自动 publish / push）。

@@ -65,9 +65,10 @@
 
 ### v1.0.0 发布
 
-- 随包 skill（`framecad`）：SOP（尺寸 → 节距校验 → 生成 → BOM 复核 → GUI 视口复核）。
-- release 门禁：`npm run release:check`（版本三处一致 → unit / host / GUI e2e）；market-entry / CHANGELOG / README 同步。
-- 发布：GitHub Release + 插件市场索引。
+- ✅ 随包 skill（`skills/framecad/SKILL.md`）：SOP（任务卡 → fr_health → fr_frame 生成 → BOM/CSV/SVG 复核 → GUI 视口复核）+ 四铁律 + code 分支 + 工具速查 + 坑；进 `files`（skills）。
+- ✅ release 门禁（`scripts/release-check.mjs` + `npm run release:check`）：版本三处一致（package.json == CHANGELOG 顶 == market-entry versions[0]）→ unit / host → GUI e2e（FreeCAD 在线跑、离线 SKIP）；market-entry / CHANGELOG / README / DETAIL 同步。
+- ✅ 发布准备：版本升 1.0.0（提交 c5c7f8e）；release:check 全过 4 门、unit 24 / host 8 / e2e 三跑绿。
+- ⏳ 发布（对外动作，需用户 go-ahead）：git push → GitHub Release → 插件市场索引。本插件不自动 publish / push。
 
 ## 明确不做
 

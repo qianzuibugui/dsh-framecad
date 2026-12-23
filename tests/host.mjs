@@ -45,7 +45,7 @@ t('host: 每个工具都有完整契约字段', () => {
 t('host: VERSION 与 package.json 一致', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     assert.equal(VERSION, pkg.version);
-    assert.equal(VERSION, '0.6.0');
+    assert.equal(VERSION, '1.0.0');
 });
 
 ta('host: fr_frame 参数校验（节距 / 截面 / 层数 / timeout）不发起无头进程', async () => {

@@ -1,4 +1,4 @@
-# FrameCAD 详情（v0.6.0）
+# FrameCAD 详情（v1.0.0）
 
 铝型材框架设计插件：参数化生成立柱+横梁框架装配、导出 STEP/FCStd、写 BOM 切割清单 / 切割清单 CSV / 2D 展开图 SVG。
 
@@ -33,3 +33,9 @@
 - 不做承重 / 扭矩 / 挠度校核（需厂商载荷表）；连接件为简化模型（孔位节距与干涉判据保证，不追求厂商实物外观）。
 - 无视口截图能力（GUI 工具 `fc_rt_see` 在 freecad 插件里）；精调请用 `dsh-freecad-plugin` 打开生成的 `.FCStd`。
 - GUI 通道需要 FreeCAD 正在运行且 FreeCADMCP addon 已加载（`auto_start_rpc`）；`fr_health` 探测失败给修法。
+
+## 发布
+
+- 随包 skill `framecad`（`skills/framecad/SKILL.md`，进 `files`）：使用 SOP（任务卡 → fr_health → fr_frame → BOM/CSV/SVG 复核 → GUI 视口复核）。
+- 门禁 `npm run release:check`（`scripts/release-check.mjs`）：版本三处一致（package.json == CHANGELOG == market-entry versions[0]）→ unit / host → GUI e2e（FreeCAD 在线跑、离线 SKIP）。
+- 发布：GitHub Release + 插件市场索引（手动；不自动 publish / push）。

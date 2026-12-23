@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0] - 2026-12-23
+
+### Added
+
+- **随包 skill `framecad`（`skills/framecad/SKILL.md`）**：SOP——任务卡（尺寸 / 截面 / 层数 / 层板 / 主板 / 载荷分级 / 用途）→ `fr_health`（GUI 通道前置）→ `fr_frame` 生成 → BOM / CSV / SVG 复核 → GUI 视口复核（精调用 dsh-freecad-plugin）。四条铁律 + 回执 code 分支 + 工具速查 + 坑 + 发布。进 package `files`（`skills`），随 bundle 装配可被 DSH 发现。
+- **发布门禁 `npm run release:check`（`scripts/release-check.mjs`）**：版本三处一致（package.json == CHANGELOG 顶部 == market-entry versions[0]，`--expect` 可选）→ unit / host 全绿 → GUI e2e（FreeCAD 在线跑、必须绿；离线 SKIP 警告，`--skip-e2e` 强制跳过）。`--json` 机器可读；退出码 0 / 1 / 2。对齐 dsh-freecad-plugin 的 release:check 模式（无 docs-gen，e2e 替 docs 测试）。
+
+### Changed
+
+- 版本升 1.0.0；market-entry.json 全量同步（4 工具描述 + versions 倒序 1.0.0→0.1.0）；README / DETAIL 版本与发布说明同步。
+- 发布：GitHub Release + 插件市场索引为手动对外动作（本插件不自动 publish / push）。
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

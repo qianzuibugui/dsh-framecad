@@ -1,6 +1,6 @@
 {
   "name": "dsh-framecad",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": false,
   "license": "BSD-3-Clause",
   "author": "wine <wine@live.cn>",
@@ -19,6 +19,7 @@
     "cordis.patch.yml",
     "index.js",
     "lib",
+    "skills",
     "docs",
     "locale/*.json",
     "icon.svg",
@@ -32,7 +33,8 @@
   "scripts": {
     "test": "node tests/unit.mjs && node tests/host.mjs",
     "test:e2e": "node tests/e2e.mjs",
-    "test:all": "node tests/unit.mjs && node tests/host.mjs && node tests/e2e.mjs"
+    "test:all": "node tests/unit.mjs && node tests/host.mjs && node tests/e2e.mjs",
+    "release:check": "node scripts/release-check.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": ">=0.0.1-rc <2",
