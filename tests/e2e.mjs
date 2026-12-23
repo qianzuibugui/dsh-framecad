@@ -53,6 +53,21 @@ try {
     assert.equal(bom.panels.feet, 4);
     assert.ok(bom.weight_kg > 0);
     console.log('E2E_GUI_PASS: 框架 600×800×500 4040×2 层生成（GUI 通道）+ 连接件 216 件 + 层板 2 块 + 底脚 4 个 + 干涉 ' + r.result.interference + ' + STEP 回读 + BOM 落盘');
+
+    // 第二跑：2020 开放式机箱（无层板 + ATX 主板安装板）
+    const r2 = await frame.execute({
+        width: 440, height: 440, depth: 360, profile: '2020', levels: 2,
+        shelf: 'none', board: 'atx', name: 'E2ECase', out_dir: dir, timeout: 300,
+    });
+    assert.equal(r2.ok, true, 'fr_frame（机箱）失败: ' + r2.text);
+    assert.equal(r2.code, 'FRAME_PASS');
+    assert.equal(r2.result.panels, 0);
+    assert.equal(r2.result.board_parts, 9); // 1 安装板 + 4 T 型螺母 + 4 支架
+    assert.equal(r2.result.solids, 16 + 216 + 4 + 9);
+    assert.ok(r2.result.interference < 0.01, '机箱干涉超标: ' + r2.result.interference);
+    const bom2 = JSON.parse(readFileSync(path.join(dir, 'E2ECase.bom.json'), 'utf8'));
+    assert.deepEqual(bom2.board, { form_factor: 'atx', width: 305, height: 244, t_nuts: 4, standoffs: 4 });
+    console.log('E2E_GUI_CASE_PASS: 2020 开放式机箱 440×440×360 + ATX 主板安装板 9 件 + 干涉 ' + r2.result.interference);
     console.log('E2E_GUI_DONE');
 } finally {
     rmSync(dir, { recursive: true, force: true });

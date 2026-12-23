@@ -7,6 +7,7 @@ import { PROFILE_LIBRARY, profileDef, profilePoints, profilePointsPy, profileAre
 import { validateFrameArgs, computeLayout, computeBom, buildFrameScript } from '../lib/frame.js';
 import { connectorParams, computeConnectors, assertPitchAlignment, CONNECTOR_ARM_MM, CONNECTOR_HOLE_OFFSETS } from '../lib/connectors.js';
 import { computePanels, PANEL_DEFAULT_THICKNESS_MM } from '../lib/panels.js';
+import { computeMotherboard, FORM_FACTORS, boardStandoffX } from '../lib/motherboard.js';
 import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
 import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
@@ -62,6 +63,11 @@ t('frame: validateFrameArgs 拒绝非节距/非法层数/未知截面/过小尺�
     assert.equal(validateFrameArgs({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, panel_thickness: 170 }).ok, true);
     assert.equal(validateFrameArgs({ width: 400, height: 600, depth: 300, profile: '2020', levels: 2, shelf: 'none', panel_thickness: 180 }).ok, true);
     assert.equal(PANEL_DEFAULT_THICKNESS_MM, 18);
+    // 主板安装板：非法规格 / 层间高不够 / 板宽超内宽 拒绝
+    assert.equal(validateFrameArgs({ width: 440, height: 440, depth: 360, profile: '2020', levels: 2, board: 'atx' }).ok, true);
+    assert.equal(validateFrameArgs({ width: 440, height: 440, depth: 360, profile: '2020', levels: 2, board: 'eatx' }).ok, false);
+    assert.equal(validateFrameArgs({ width: 440, height: 440, depth: 360, profile: '2020', levels: 1, board: 'atx' }).ok, false);
+    assert.equal(validateFrameArgs({ width: 320, height: 600, depth: 300, profile: '2020', levels: 2, board: 'atx' }).ok, false);
 });
 
 t('frame: computeLayout 立柱 4 + 每层 4 梁，梁长按立柱对应向尺寸留间隙', () => {
@@ -215,6 +221,44 @@ t('panels: shelf=none 只出底脚；自定义厚度透传', () => {
     assert.deepEqual(ex.counts, { panels: 0, t_nuts: 0, screws: 0, feet: 4, thickness_mm: null });
     const args2 = { ...args, shelf: 'panel', panel_thickness: 25 };
     assert.equal(computePanels(args2, computeLayout(args2)).parts.find((x) => x.kind === 'panel').box.size[2], 25);
+});
+
+t('motherboard: 规格尺寸 + 支架 x 节距吸附（ATX 120 / mATX 100 / ITX 60）', () => {
+    assert.deepEqual([FORM_FACTORS.atx.width, FORM_FACTORS.atx.height], [305, 244]);
+    assert.deepEqual([FORM_FACTORS.matx.width, FORM_FACTORS.matx.height], [244, 244]);
+    assert.deepEqual([FORM_FACTORS.itx.width, FORM_FACTORS.itx.height], [170, 170]);
+    assert.equal(boardStandoffX(305, 30.5), 120);
+    assert.equal(boardStandoffX(244, 30.5), 100);
+    assert.equal(boardStandoffX(170, 30.5), 60);
+});
+
+t('motherboard: ATX 安装板贴前梁内表面、支架行取板高内层中心线、T 型螺母恰填槽', () => {
+    const args = { width: 440, height: 440, depth: 360, profile: '2020', levels: 2, board: 'atx', shelf: 'none' };
+    const layout = computeLayout(args);
+    const mb = computeMotherboard(args, layout);
+    assert.deepEqual(mb.counts, { form_factor: 'atx', width: 305, height: 244, t_nuts: 4, standoffs: 4 });
+    const plate = mb.parts.find((x) => x.kind === 'board_plate');
+    assert.deepEqual(plate.box.size, [305, 3, 244]);
+    assert.equal(plate.box.corner[1], -(360 / 2 - 20)); // 前梁内表面朝中心一侧
+    assert.equal(plate.box.corner[2], layout.tiers[0].z); // 板底对准最低层
+    assert.equal(plate.holes.length, 4);
+    const st = mb.parts.filter((x) => x.kind === 'board_standoff');
+    assert.deepEqual([...new Set(st.map((s) => s.origin[0]))].sort((a, b) => a - b), [-120, 120]);
+    assert.deepEqual([...new Set(st.map((s) => s.origin[2]))].sort((a, b) => a - b), [150, 290]);
+    assert.ok(st.every((s) => s.origin[1] === -(360 / 2 - 20) + 3 + 10 && s.height === 3 + 10 + 4)); // 伸出 10 + 穿板 3 + 进槽 4
+    const tn = mb.parts.find((x) => x.kind === 'board_tnut');
+    assert.deepEqual([...tn.box.size].sort((a, b) => a - b), [4, 6, 20]); // 恰填槽深 4 × 槽宽 6
+    // board=none → 空
+    assert.deepEqual(computeMotherboard({ ...args, board: 'none' }, layout).parts, []);
+});
+
+t('motherboard: BOM board 段 + 脚本含 BoardPlate 与 solids 计数', () => {
+    const args = { width: 440, height: 440, depth: 360, profile: '2020', levels: 2, board: 'atx', shelf: 'none', name: 'Case' };
+    const bom = computeBom(args, computeLayout(args));
+    assert.deepEqual(bom.board, { form_factor: 'atx', width: 305, height: 244, t_nuts: 4, standoffs: 4 });
+    const script = buildFrameScript(args, computeLayout(args), { dir: 'C:/out', fcstd: 'C:/out/Case.FCStd', step: 'C:/out/Case.step' });
+    assert.ok(script.includes('BoardPlate_1'));
+    assert.ok(script.includes('_ok = _sols == ' + (16 + 216 + 4 + 9))); // 型材+连接件+底脚4+主板安装件9
 });
 
 t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {

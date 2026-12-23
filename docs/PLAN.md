@@ -1,6 +1,6 @@
 # FrameCAD 开发计划
 
-> 当前版本：v0.3.0（`fr_health` + `fr_frame`：框架 + 连接件实放 + 层板/底脚，GUI e2e 4040 PASS；GUI-only：自带精简 RPC 客户端，一次 spawn 直连 FreeCADMCP addon，无 daemon、不 import dsh-freecad-plugin 任何代码）。
+> 当前版本：v0.4.0（`fr_health` + `fr_frame`：框架 + 连接件实放 + 层板/底脚 + 主板安装板，GUI e2e PASS；GUI-only：自带精简 RPC 客户端，一次 spawn 直连 FreeCADMCP addon，无 daemon、不 import dsh-freecad-plugin 任何代码）。
 
 ## 前置条件（GUI-only 通道）
 
@@ -33,13 +33,19 @@
 - `fr_frame` 新增参数：`shelf`（none / panel，默认 panel）、`panel_thickness`（默认 18mm）。
 - 验收：层板与横梁干涉 0；层板孔位与 T 型螺母对齐；GUI e2e 断言层板实体数 = 搁板层数。
 
-### v0.4.0 对角拉杆与载荷分级
+### v0.4.0 PC 机箱模式（主板安装板）
+
+- `board`（none / atx / matx / itx）：竖直安装板贴前侧 X 梁内表面，支架 x 位置 20mm 节距对齐、支架行取板高内层中心线，T 型螺母恰填梁内槽；BOM `board` 段。
+- 后续补：显卡支撑支架、电源托架（调研共性：显卡 C 型支架 / 电源不限向托架）。
+- 验收：GUI e2e 2020 开放式机箱（440×440×360 / ATX / shelf=none），安装板 9 件、干涉 0。
+
+### v0.5.0 对角拉杆与载荷分级
 
 - `load_class`（light / general / heavy）：决定默认截面推荐（20 / 40 / 45mm 系列）与是否强制对角拉杆。
 - 高度 > 1200mm 或载荷为 heavy 时自动加对角拉杆（斜撑，角度 30–45°），BOM 计入。
 - 明确边界：只做几何与稳定性粗判（拉杆存在性），不做挠度 / 扭矩校核（需厂商载荷表，文档明示）。
 
-### v0.5.0 交付增强
+### v0.6.0 交付增强
 
 - 切割清单 CSV 导出（`fr_bom`：按长度分组的下料单，含余料提示）。
 - 2D 展开图 SVG（纯 JS 从布局参数生成前视 / 侧视线框图 + 尺寸标注，不依赖 TechDraw GUI）；接头编号引出线为后续可选（TechDraw GUI 通道，评估后再定）。

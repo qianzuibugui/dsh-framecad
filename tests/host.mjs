@@ -45,7 +45,7 @@ t('host: 每个工具都有完整契约字段', () => {
 t('host: VERSION 与 package.json 一致', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     assert.equal(VERSION, pkg.version);
-    assert.equal(VERSION, '0.3.0');
+    assert.equal(VERSION, '0.4.0');
 });
 
 ta('host: fr_frame 参数校验（节距 / 截面 / 层数 / timeout）不发起无头进程', async () => {
@@ -90,7 +90,7 @@ ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_P
                 assert.ok(String(args[0]).includes('Part.makeBox')); // 连接件实放
                 assert.ok(String(args[0]).includes('_inter')); // 干涉验收
                 assert.ok(String(args[0]).includes('Panel_1')); // 层板实放
-                return { ok: true, result: { success: true, message: 'FRAMECAD_JSON{"ok": true, "doc": "HostFrame", "parts": 16, "connectors": 216, "panels": 2, "feet": 4, "solids": 254, "interference": 0, "bbox": [400, 300, 600], "fcstd": "' + path.join(dir, 'HostFrame.FCStd').replace(/\\/g, '/') + '", "step": "' + path.join(dir, 'HostFrame.step').replace(/\\/g, '/') + '"}' } };
+                return { ok: true, result: { success: true, message: 'FRAMECAD_JSON{"ok": true, "doc": "HostFrame", "parts": 16, "connectors": 216, "panels": 2, "feet": 4, "board_parts": 0, "solids": 254, "interference": 0, "bbox": [400, 300, 600], "fcstd": "' + path.join(dir, 'HostFrame.FCStd').replace(/\\/g, '/') + '", "step": "' + path.join(dir, 'HostFrame.step').replace(/\\/g, '/') + '"}' } };
             },
         });
         const r = await fake.find((s) => s.spec.name === 'fr_frame').spec.execute({
@@ -104,6 +104,7 @@ ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_P
         assert.equal(r.bom.connectors.screws, 96);
         assert.equal(r.bom.panels.count, 2);
         assert.equal(r.bom.panels.feet, 4);
+        assert.equal(r.bom.board.form_factor, null);
         assert.ok(existsSync(path.join(dir, 'HostFrame.bom.json')));
     } finally {
         rmSync(dir, { recursive: true, force: true });
