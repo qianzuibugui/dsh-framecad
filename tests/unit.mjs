@@ -8,6 +8,7 @@ import { validateFrameArgs, computeLayout, computeBom, buildFrameScript } from '
 import { connectorParams, computeConnectors, assertPitchAlignment, CONNECTOR_ARM_MM, CONNECTOR_HOLE_OFFSETS } from '../lib/connectors.js';
 import { computePanels, PANEL_DEFAULT_THICKNESS_MM } from '../lib/panels.js';
 import { computeMotherboard, FORM_FACTORS, boardStandoffX } from '../lib/motherboard.js';
+import { computeBraces, braceGeometry, bracePolicy, profileSeries, LOAD_CLASSES, LOAD_CLASS_DEFAULT, RECOMMENDED_SERIES, BRACE_AUTO_HEIGHT_MM } from '../lib/braces.js';
 import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
 import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
@@ -68,6 +69,10 @@ t('frame: validateFrameArgs 拒绝非节距/非法层数/未知截面/过小尺�
     assert.equal(validateFrameArgs({ width: 440, height: 440, depth: 360, profile: '2020', levels: 2, board: 'eatx' }).ok, false);
     assert.equal(validateFrameArgs({ width: 440, height: 440, depth: 360, profile: '2020', levels: 1, board: 'atx' }).ok, false);
     assert.equal(validateFrameArgs({ width: 320, height: 600, depth: 300, profile: '2020', levels: 2, board: 'atx' }).ok, false);
+    // 载荷分级：非法规格拒绝；heavy 高框架（自动撑）通过
+    assert.equal(validateFrameArgs({ width: 1200, height: 800, depth: 600, profile: '2020', levels: 2, load_class: 'ultra' }).ok, false);
+    assert.equal(validateFrameArgs({ width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2, load_class: 'general' }).ok, true);
+    assert.equal(validateFrameArgs({ width: 600, height: 800, depth: 500, profile: '4040', levels: 2, load_class: 'heavy' }).ok, true);
 });
 
 t('frame: computeLayout 立柱 4 + 每层 4 梁，梁长按立柱对应向尺寸留间隙', () => {
@@ -260,6 +265,123 @@ t('motherboard: BOM board 段 + 脚本含 BoardPlate 与 solids 计数', () => {
     assert.ok(script.includes('BoardPlate_1'));
     assert.ok(script.includes('_ok = _sols == ' + (16 + 216 + 4 + 9))); // 型材+连接件+底脚4+主板安装件9
 });
+
+t('braces: load_class 策略（light off / general auto@>1200 / heavy on）+ 截面系列建议', () => {
+    assert.deepEqual([...LOAD_CLASSES], ['light', 'general', 'heavy']);
+    assert.equal(LOAD_CLASS_DEFAULT, 'general');
+    assert.equal(BRACE_AUTO_HEIGHT_MM, 1200);
+    assert.equal(bracePolicy('light', 2000), 'off');
+    assert.equal(bracePolicy('general', 1200), 'off'); // 严格 > 1200
+    assert.equal(bracePolicy('general', 1220), 'on');
+    assert.equal(bracePolicy('heavy', 200), 'on');
+    assert.deepEqual(RECOMMENDED_SERIES, { light: '20', general: '40', heavy: '45' });
+    assert.equal(profileSeries('2020'), '20');
+    assert.equal(profileSeries('2060'), '20');
+    assert.equal(profileSeries('4040'), '40');
+    assert.equal(profileSeries('4080'), '40');
+    assert.equal(profileSeries('4545'), '45');
+    assert.equal(profileSeries('9999'), null);
+});
+
+t('braces: 后侧外面几何（背面贴 y=D/2 / 轴端点立柱中心线 / zA=ph、zB=H−2ph / 角度长度）', () => {
+    const args = { width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2 };
+    const br = computeBraces(args, computeLayout(args));
+    assert.equal(br.enabled, true);
+    assert.equal(br.policy, 'on');
+    assert.deepEqual(br.counts, { braces: 1, t_nuts: 2, screws: 2 });
+    // 角度与长度：xSpan = W−pw = 1160、zSpan = (H−2ph)−ph = 1120
+    assert.equal(br.angle_deg, Number((Math.atan2(1120, 1160) * 180 / Math.PI).toFixed(2)));
+    assert.ok(br.angle_deg >= 30 && br.angle_deg <= 45, 'e2e 口径角度须在 30–45°: ' + br.angle_deg);
+    assert.equal(br.length_mm, Number(Math.hypot(1160, 1120).toFixed(2)));
+    assert.equal(br.length_mm, 1612.45);
+    assert.equal(br.recommended_series, '40');
+    const brace = br.parts.find((x) => x.kind === 'brace');
+    assert.equal(brace.points.length, 20);
+    // 背面贴包络后表面：所有点 y ∈ [D/2, D/2 + w] = [250, 290]
+    const ys = brace.points.map((pt) => pt[1]);
+    assert.ok(Math.min(...ys) >= 250 - 1e-6 && Math.max(...ys) <= 290 + 1e-6, '杆件 y 范围: ' + JSON.stringify([Math.min(...ys), Math.max(...ys)]));
+    // 轴端点 X = ±(W/2 − pw/2) = ±580；截面在 A 处 x 跨度围绕 −580
+    assert.deepEqual(brace.holes.map((h) => [h.origin[0], h.origin[2]]).sort((a, b) => a[0] - b[0]), [[-580, 40], [580, 1160]]);
+    assert.ok(brace.holes.every((h) => h.axis[1] === -1 && h.radius === 8 / 2 + 0.25 && h.height === 41));
+    // T 型螺母恰填立柱外侧槽 8×6×20；螺栓杆长 = w + 槽深 = 46
+    const tn = br.parts.find((x) => x.kind === 'brace_tnut');
+    assert.deepEqual([...tn.box.size].sort((a, b) => a - b), [6, 8, 20]);
+    assert.equal(tn.box.corner[1], 250 - 6);
+    const sc = br.parts.find((x) => x.kind === 'brace_screw');
+    assert.equal(sc.shaft_h, 46);
+    assert.equal(sc.origin[1], 250 + 40 + 3);
+    // off 口径：light / general@矮框架 → 空
+    const off1 = computeBraces({ ...args, load_class: 'light' }, computeLayout(args));
+    assert.equal(off1.enabled, false);
+    assert.deepEqual(off1.parts, []);
+    assert.equal(off1.angle_deg, null);
+    const args2 = { ...args, height: 800 };
+    const off2 = computeBraces(args2, computeLayout(args2));
+    assert.equal(off2.enabled, false);
+    assert.equal(off2.reason.includes('无需加撑'), true);
+});
+
+t('braces: 净空校验（端面半展不侵入梁带 / 太矮拒绝）', () => {
+    // 正常：1200×1240×500 4040 L2 → ok
+    const g = braceGeometry({ width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2 });
+    assert.equal(g.ok, true);
+    assert.equal(g.xA, -580); assert.equal(g.xB, 580);
+    assert.equal(g.zA, 40); assert.equal(g.zB, 1160);
+    // 下端与最低层梁干涉：矮框架多层（tiers[0] 极低）→ 错
+    const bad = braceGeometry({ width: 600, height: 200, depth: 500, profile: '4040', levels: 8 });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => e.includes('最低层梁')), JSON.stringify(bad.errors));
+    // 太矮：端点落差 < ph → 错（直接调几何函数，绕过基础校验）
+    const short = braceGeometry({ width: 600, height: 100, depth: 500, profile: '4040', levels: 1 });
+    assert.equal(short.ok, false);
+    assert.ok(short.errors.some((e) => e.includes('太矮')), JSON.stringify(short.errors));
+    // 未知截面
+    assert.equal(braceGeometry({ width: 600, height: 1240, depth: 500, profile: '9999', levels: 2 }).ok, false);
+});
+
+t('braces: BOM braces 段 + 斜撑入切割清单 / 总长 / 总重', () => {
+    const args = { width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2 };
+    const bom = computeBom(args, computeLayout(args));
+    assert.equal(bom.braces.count, 1);
+    assert.equal(bom.braces.policy, 'on');
+    assert.equal(bom.braces.load_class, 'general');
+    assert.equal(bom.braces.length_mm, 1612.45);
+    assert.equal(bom.braces.t_nuts, 2);
+    assert.equal(bom.braces.screws, 2);
+    assert.equal(bom.braces.recommended_series, '40');
+    assert.equal(bom.cuts.find((c) => c.qty === 1 && c.length === 1612.45).length, 1612.45);
+    assert.equal(bom.total_length_mm, 4 * 1240 + 6 * 1120 + 6 * 420 + 1612.45); // 每层 2 X 梁 + 2 Y 梁
+    assert.equal(bom.weight_kg, Number((bom.total_length_mm / 1000 * 1.6).toFixed(2)));
+    // 无撑口径
+    const args2 = { ...args, height: 800 };
+    const bom2 = computeBom(args2, computeLayout(args2));
+    assert.equal(bom2.braces.count, 0);
+    assert.equal(bom2.braces.angle_deg, null);
+    assert.equal(bom2.total_length_mm, 4 * 800 + 6 * 1120 + 6 * 420);
+});
+
+t('braces: 脚本含 Brace 杆件（拉伸+槽口）/ T 型螺母 / 螺栓 + solids 计数', () => {
+    const args = { width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2, name: 'Braced' };
+    const script = buildFrameScript(args, computeLayout(args), { dir: 'C:/out', fcstd: 'C:/out/Braced.FCStd', step: 'C:/out/Braced.step' });
+    assert.ok(script.includes('Brace_1'));
+    assert.ok(script.includes('BraceTnut_1'));
+    assert.ok(script.includes('BraceTnut_2'));
+    assert.ok(script.includes('BraceScrew_1'));
+    assert.ok(script.includes('BraceScrew_2'));
+    assert.ok(script.includes('_shape = Part.Face(_wire).extrude')); // 杆件斜拉伸
+    assert.ok(script.includes('_ok = _sols == ' + (16 + 216 + 2 + 16 + 4 + 5))); // 型材+连接件+层板2+安装件16+底脚4+拉杆5
+    // 无撑脚本不含 Brace
+    const args2 = { ...args, height: 800 };
+    const script2 = buildFrameScript(args2, computeLayout(args2), { dir: 'C:/out', fcstd: 'C:/out/a.FCStd', step: 'C:/out/a.step' });
+    assert.ok(!script2.includes('Brace_1'));
+    // 无撑时角度字段必须是 Python 的 None（不是 JS 的 null——会被写进脚本）
+    assert.ok(script2.includes('"brace_angle_deg": None'));
+    assert.ok(script.includes('"brace_angle_deg": ' + Number(braceAngleExpected(args))));
+});
+
+function braceAngleExpected(args) {
+    return (Math.atan2(args.height - 3 * 40, args.width - 40) * 180 / Math.PI).toFixed(2);
+}
 
 t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {
     assert.deepEqual(parseExecMarker('noise\nFRAMECAD_JSON{"ok": true, "solids": 16}', 'FRAMECAD_JSON', 'FRAMECAD_ERR'),

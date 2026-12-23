@@ -1,13 +1,13 @@
 {
   "name": "dsh-framecad",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": false,
   "license": "BSD-3-Clause",
   "author": "wine <wine@live.cn>",
   "repository": { "type": "git", "url": "https://github.com/qianzuibugui/dsh-framecad.git" },
   "homepage": "https://github.com/qianzuibugui/dsh-framecad#readme",
   "engines": { "node": ">=24.9.0", "dsh": "^0.3.0-rc.3" },
-  "description": "DSH × FrameCAD：铝型材框架设计插件（dsh-framecad，2 个 fr_* 工具，走 FreeCADMCP addon GUI 通道）——fr_health（RPC/addon 就绪探测）、fr_frame（W/H/D + 层数 + 截面 + 层板模式/厚度 → GUI 线程建装配 + STEP/FCStd + BOM 清单，含按接头实放的角托架/T 型螺母/螺栓连接件、搁板层层板与安装件、立柱底脚，带节距对齐、干涉与回读验收）。与 dsh-freecad-plugin 完全独立：不 import 其代码、自带精简 RPC 客户端；一次只跑一个插件时无通道冲突。",
+  "description": "DSH × FrameCAD：铝型材框架设计插件（dsh-framecad，2 个 fr_* 工具，走 FreeCADMCP addon GUI 通道）——fr_health（RPC/addon 就绪探测）、fr_frame（W/H/D + 层数 + 截面 + 层板模式/厚度 + 主板规格 + 载荷分级 → GUI 线程建装配 + STEP/FCStd + BOM 清单，含按接头实放的角托架/T 型螺母/螺栓连接件、搁板层层板与安装件、立柱底脚、主板安装板、按 load_class 自动加的后侧外面对角拉杆，带节距对齐、干涉与回读验收）。与 dsh-freecad-plugin 完全独立：不 import 其代码、自带精简 RPC 客户端；一次只跑一个插件时无通道冲突。",
   "type": "module",
   "main": "./index.js",
   "exports": {

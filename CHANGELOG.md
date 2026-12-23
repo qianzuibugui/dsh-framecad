@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0] - 2026-12-23
+
+### Added
+
+- **对角拉杆与载荷分级（`lib/braces.js`）**：`fr_frame` 新增 `load_class`（light / general / heavy，默认 general）——light 不撑、general 高度 > 1200mm 自动撑、heavy 恒撑。拉杆为后侧外面 1 根对角：截面同框架型材（w 沿 Y 向外、h 垂直轴），背面贴包络后表面；轴端点在两后立柱中心线（zA = ph、zB = H − 2·ph，节距对齐）；每端 1 T 型螺母（恰填立柱外侧槽）+ 1 同轴螺栓（简化口径：孔为与轴端点同心的半圆槽口）。外面方案与层板 / 主板安装板 / 底脚天然避让，端部 Z 落在梁 / 托架带净空内。
+- 截面系列建议（light→20 / general→40 / heavy→45）：仅回执 + BOM 报告，不自动改 profile；当前截面低于建议时给 ⚠。
+- BOM 新增 `braces` 段（count / policy / load_class / angle_deg / length_mm / t_nuts / screws / recommended_series）；斜撑计入切割清单、总长与总重；回读 solids 与干涉验收纳入拉杆件（每根 5 件）。
+- 拉杆角度 θ = atan2(zB−zA, W−pw) 回执报告；超出 [30°, 45°] 给 ⚠ 建议（角度由 W/H 决定，几何上不可强制，不拒绝）。
+
+### Changed
+
+- 校验：`load_class` 取值；启用时净空校验——端面 Z 半展 ext = (h/2)·cosθ 不侵入最低层 / 顶下邻层 / 顶层梁带，zB − zA ≥ ph（太矮不撑）。
+- `docs/PLAN.md` v0.5.0 规格冻结（含「为什么外面」推导与简化口径标记）。
+- 明确边界：只做几何存在性与净空粗判，不做挠度 / 扭矩 / 屈曲校核（需厂商载荷表）。
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

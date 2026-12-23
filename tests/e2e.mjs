@@ -29,6 +29,7 @@ try {
     assert.equal(r.result.connectors, 24 * 9); // 24 接头 ×（1 托架 + 4 T 型螺母 + 4 螺栓）
     assert.equal(r.result.panels, 2); // 搁板层数 = levels（顶层不铺）
     assert.equal(r.result.feet, 4);
+    assert.equal(r.result.braces, 0); // H = 800 ≤ 1200：general 不自动撑
     assert.equal(r.result.solids, r.result.parts + r.result.connectors + r.result.panels + r.result.panels * 8 + r.result.feet); // + 安装件（每块板 4 T 型螺母 + 4 螺栓）
     assert.ok(r.result.interference < 0.01, '连接件与型材干涉超标: ' + r.result.interference);
     assert.ok(Math.abs(r.result.bbox[0] - 600) < 1 && Math.abs(r.result.bbox[1] - 500) < 1 && Math.abs(r.result.bbox[2] - 800) < 1,
@@ -52,6 +53,7 @@ try {
     assert.equal(bom.panels.screws, 8);
     assert.equal(bom.panels.feet, 4);
     assert.ok(bom.weight_kg > 0);
+    assert.equal(bom.braces.count, 0);
     console.log('E2E_GUI_PASS: 框架 600×800×500 4040×2 层生成（GUI 通道）+ 连接件 216 件 + 层板 2 块 + 底脚 4 个 + 干涉 ' + r.result.interference + ' + STEP 回读 + BOM 落盘');
 
     // 第二跑：2020 开放式机箱（无层板 + ATX 主板安装板）
@@ -64,10 +66,33 @@ try {
     assert.equal(r2.result.panels, 0);
     assert.equal(r2.result.board_parts, 9); // 1 安装板 + 4 T 型螺母 + 4 支架
     assert.equal(r2.result.solids, 16 + 216 + 4 + 9);
+    assert.equal(r2.result.braces, 0); // H = 440 ≤ 1200：不撑
     assert.ok(r2.result.interference < 0.01, '机箱干涉超标: ' + r2.result.interference);
     const bom2 = JSON.parse(readFileSync(path.join(dir, 'E2ECase.bom.json'), 'utf8'));
     assert.deepEqual(bom2.board, { form_factor: 'atx', width: 305, height: 244, t_nuts: 4, standoffs: 4 });
     console.log('E2E_GUI_CASE_PASS: 2020 开放式机箱 440×440×360 + ATX 主板安装板 9 件 + 干涉 ' + r2.result.interference);
+
+    // 第三跑：v0.5.0 高框架自动对角拉杆（1200×1240×500 · 4040 · 2 层 · general → H > 1200 自动撑）
+    const r3 = await frame.execute({
+        width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2,
+        name: 'E2EBraced', out_dir: dir, timeout: 300,
+    });
+    assert.equal(r3.ok, true, 'fr_frame（拉杆）失败: ' + r3.text);
+    assert.equal(r3.code, 'FRAME_PASS');
+    assert.equal(r3.result.braces, 1); // 后侧外面 1 根对角
+    assert.ok(r3.result.brace_angle_deg >= 30 && r3.result.brace_angle_deg <= 45,
+        '拉杆角度超出 30–45° 建议区间: ' + r3.result.brace_angle_deg);
+    assert.equal(r3.result.solids, 16 + 216 + 2 + 16 + 4 + 5); // 型材+连接件+层板2+安装件16+底脚4+拉杆5
+    assert.ok(r3.result.interference < 0.01, '拉杆干涉超标: ' + r3.result.interference);
+    const bom3 = JSON.parse(readFileSync(path.join(dir, 'E2EBraced.bom.json'), 'utf8'));
+    assert.equal(bom3.braces.count, 1);
+    assert.equal(bom3.braces.policy, 'on');
+    assert.equal(bom3.braces.load_class, 'general');
+    assert.equal(bom3.braces.length_mm, 1612.45); // hypot(1160, 1120)
+    assert.equal(bom3.braces.t_nuts, 2);
+    assert.equal(bom3.braces.screws, 2);
+    assert.equal(bom3.cuts.find((c) => c.qty === 1 && c.length === 1612.45).length, 1612.45);
+    console.log('E2E_GUI_BRACED_PASS: 高框架 1200×1240×500 4040×2 层自动对角拉杆（' + r3.result.brace_angle_deg + '° · 长 1612.45mm · 5 件）+ 干涉 ' + r3.result.interference);
     console.log('E2E_GUI_DONE');
 } finally {
     rmSync(dir, { recursive: true, force: true });
