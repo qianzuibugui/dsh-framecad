@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { PROFILE_LIBRARY, profileDef, profilePoints, profilePointsPy, profileArea, PITCH_MM } from '../lib/profiles.js';
 import { validateFrameArgs, computeLayout, computeBom, buildFrameScript } from '../lib/frame.js';
+import { connectorParams, computeConnectors, assertPitchAlignment, CONNECTOR_ARM_MM, CONNECTOR_HOLE_OFFSETS } from '../lib/connectors.js';
 import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
 import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
@@ -50,6 +51,10 @@ t('frame: validateFrameArgs 拒绝非节距/非法层数/未知截面/过小尺�
     assert.equal(validateFrameArgs({ width: 1200, height: 800, depth: 600, profile: '2020', levels: 9 }).ok, false);
     assert.equal(validateFrameArgs({ width: 40, height: 800, depth: 600, profile: '2020', levels: 2 }).ok, false);
     assert.equal(validateFrameArgs({ width: 1200, height: 200, depth: 600, profile: '4040', levels: 8 }).ok, false);
+    // 梁长 < 角托架臂长 60（width 80 = 2×20 + 40）拒绝；层间距 55 < 60 拒绝
+    assert.equal(validateFrameArgs({ width: 80, height: 800, depth: 600, profile: '2020', levels: 2 }).ok, false);
+    assert.equal(validateFrameArgs({ width: 1200, height: 240, depth: 600, profile: '2020', levels: 3 }).ok, false);
+    assert.equal(CONNECTOR_ARM_MM, 60);
 });
 
 t('frame: computeLayout 立柱 4 + 每层 4 梁，梁长按立柱对应向尺寸留间隙', () => {
@@ -75,23 +80,31 @@ t('frame: computeLayout 立柱 4 + 每层 4 梁，梁长按立柱对应向尺寸
     assert.equal(Math.abs(bx40.y), 400 / 2 - 20); // 立柱中心 ±(D/2 − ph/2) = ±180
 });
 
-t('frame: computeBom 切割合并 + 连接件估算 + 总重', () => {
+t('frame: computeBom 切割合并 + 连接件实放计数 + 总重', () => {
     const args = { width: 400, height: 600, depth: 300, profile: '2020', levels: 2 };
     const bom = computeBom(args, computeLayout(args));
     assert.equal(bom.cuts.find((c) => c.length === 600).qty, 4);
     assert.equal(bom.cuts.find((c) => c.length === 360).qty, 6); // X 梁 2×3 层
     assert.equal(bom.cuts.find((c) => c.length === 260).qty, 6); // Y 梁 2×3 层
     assert.equal(bom.connectors.corner_brackets, 24); // 12 梁 × 2 端
-    assert.equal(bom.connectors.t_nuts, 48);
+    assert.equal(bom.connectors.t_nuts, 96); // 每接头 4 个（两臂各 2 孔）
+    assert.equal(bom.connectors.screws, 96);
+    assert.equal(bom.connectors.per_joint.t_nuts, 4);
+    assert.equal(bom.connectors.estimate, undefined); // 不再是估算
     assert.equal(bom.total_length_mm, 4 * 600 + 6 * 360 + 6 * 260);
     assert.equal(bom.weight_kg, Number((bom.total_length_mm / 1000 * 0.52).toFixed(2)));
 });
 
-t('frame: buildFrameScript 含截面面生成 / 拉伸 / 存盘 / 导出 / 回读校验 + 标记协议', () => {
+t('frame: buildFrameScript 含截面面生成 / 拉伸 / 连接件实放 / 存盘 / 导出 / 干涉验收 + 标记协议', () => {
     const args = { width: 400, height: 600, depth: 300, profile: '2020', levels: 2, name: 'TestFrame' };
     const script = buildFrameScript(args, computeLayout(args), { dir: 'C:/out', fcstd: 'C:/out/TestFrame.FCStd', step: 'C:/out/TestFrame.step' });
     assert.ok(script.includes('Part.makePolygon'));
     assert.ok(script.includes('face.extrude'));
+    assert.ok(script.includes('Part.makeBox')); // 角托架 / T 型螺母
+    assert.ok(script.includes('Part.makeCylinder')); // 孔 / 螺栓
+    assert.ok(script.includes('_inter')); // 干涉验收
+    assert.ok(script.includes('_PART_NAMES'));
+    assert.ok(script.includes('_ok = _sols == ' + (16 + 216))); // 型材 16 + 连接件 216
     assert.ok(script.includes('doc.saveAs'));
     assert.ok(script.includes('Part.export'));
     assert.ok(script.includes('Part.read'));
@@ -99,6 +112,66 @@ t('frame: buildFrameScript 含截面面生成 / 拉伸 / 存盘 / 导出 / 回�
     assert.ok(script.includes('FRAMECAD_ERR'));
     assert.ok(script.startsWith('try:'));
     assert.ok(script.includes('except Exception:'));
+});
+
+t('connectors: 参数按截面系列（20 系列 4mm/M5、40 系列 6mm/M8）', () => {
+    const p20 = connectorParams('2020');
+    assert.equal(p20.plate_t, 4);
+    assert.equal(p20.hole_dia, 5);
+    assert.equal(p20.slot_w, 6);
+    assert.equal(p20.slot_depth, 4);
+    const p40 = connectorParams('4040');
+    assert.equal(p40.plate_t, 6);
+    assert.equal(p40.hole_dia, 8);
+    assert.equal(p40.slot_w, 8);
+    assert.equal(p40.slot_depth, 6);
+    assert.deepEqual(CONNECTOR_HOLE_OFFSETS, [20, 40]);
+    assert.throws(() => connectorParams('9999'), /未知型材截面/);
+});
+
+t('connectors: 接头实放计数与节距对齐（24 接头 → 24 托架 / 96 T 型螺母 / 96 螺栓）', () => {
+    const args = { width: 400, height: 600, depth: 300, profile: '2020', levels: 2 };
+    const cc = computeConnectors(args, computeLayout(args));
+    assert.deepEqual(cc.counts, { joints: 24, brackets: 24, t_nuts: 96, screws: 96, per_joint: { brackets: 1, t_nuts: 4, screws: 4 } });
+    assert.equal(cc.parts.length, 216);
+    assert.equal(assertPitchAlignment(cc, '2020'), true);
+    // 每件 1 个 solid 的构造：托架 2 box + 4 孔，T 型螺母 box + 1 孔，螺栓 杆 + 头
+    const b = cc.parts.find((x) => x.kind === 'bracket');
+    assert.equal(b.boxes.length, 2);
+    assert.equal(b.holes.length, 4);
+    const tn = cc.parts.find((x) => x.kind === 'tnut');
+    assert.equal(tn.box.size[1], 4); // 槽深方向恰填槽
+    assert.equal(tn.box.size[2], 6); // 槽宽方向恰填槽
+    const sc = cc.parts.find((x) => x.kind === 'screw');
+    assert.equal(sc.shaft_h, 4 + 4); // 板厚 + 槽深
+    assert.equal(sc.head_h, 3);
+    assert.equal(sc.head_r, sc.shaft_r + 2); // 头比杆大 2
+    // T 型螺母孔 < 槽半宽（否则切穿侧面成双 solid），且 > 螺栓杆
+    const tn2 = cc.parts.find((x) => x.kind === 'tnut');
+    assert.ok(tn2.hole.radius < 6 / 2, 'T 型螺母孔半径须小于槽半宽');
+    assert.ok(tn2.hole.radius > sc.shaft_r, 'T 型螺母孔须大于螺栓杆');
+    // 回转正交基：u ⊥ axis、v ⊥ axis、单位长
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    assert.ok(Math.abs(dot(sc.u, sc.axis)) < 1e-9 && Math.abs(dot(sc.v, sc.axis)) < 1e-9);
+    assert.ok(Math.abs(Math.hypot(...sc.u) - 1) < 1e-9 && Math.abs(Math.hypot(...sc.v) - 1) < 1e-9);
+});
+
+t('connectors: 托架两板在接缝处重叠（fuse 成单 solid），不侵入型材', () => {
+    const args = { width: 600, height: 800, depth: 500, profile: '4040', levels: 2 };
+    const cc = computeConnectors(args, computeLayout(args));
+    assert.equal(cc.counts.joints, 24);
+    for (const b of cc.parts.filter((x) => x.kind === 'bracket')) {
+        const [a, c] = b.boxes;
+        const overlap = ['x', 'y', 'z'].every((_, i) =>
+            Math.min(a.corner[i] + a.size[i], c.corner[i] + c.size[i]) - Math.max(a.corner[i], c.corner[i]) > 0);
+        assert.ok(overlap, '托架两板未重叠: ' + JSON.stringify(b.boxes));
+    }
+    // 4040：T 型螺母截面恰填 8×6 槽，螺栓杆长 = 6 + 6
+    const tn = cc.parts.find((x) => x.kind === 'tnut');
+    assert.deepEqual([...tn.box.size].sort((x, y) => x - y), [6, 8, 20]);
+    const sc = cc.parts.find((x) => x.kind === 'screw');
+    assert.equal(sc.shaft_h, 12); // 板厚 6 + 槽深 6
+    assert.equal(assertPitchAlignment(cc, '4040'), true);
 });
 
 t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {

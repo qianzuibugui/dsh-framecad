@@ -1,7 +1,8 @@
 /**
  * GUI e2e：需 FreeCAD GUI 在线 + FreeCADMCP addon（127.0.0.1:9875）。
- * 生成一个小框架（2020 · 400×600×300 · 2 层），断言 .FCStd / .step / .bom.json 落盘、
- * 回读实体数与包围盒正确。RPC 不可达时明确失败（GUI 通道唯一前置条件）。
+ * 生成 4040 框架（600×800×500 · 2 层，v0.2.0 验收口径），断言 .FCStd / .step / .bom.json 落盘、
+ * 回读实体数（型材 + 连接件实放）与包围盒正确、连接件与型材干涉 < 0.01 mm³、
+ * BOM 连接件计数 = 回读连接件数。RPC 不可达时明确失败（GUI 通道唯一前置条件）。
  * 跑法：node tests/e2e.mjs
  */
 import assert from 'node:assert/strict';
@@ -19,14 +20,16 @@ try {
 
     const frame = specs.find((s) => s.spec.name === 'fr_frame').spec;
     const r = await frame.execute({
-        width: 400, height: 600, depth: 300, profile: '2020', levels: 2,
+        width: 600, height: 800, depth: 500, profile: '4040', levels: 2,
         name: 'E2EFrame', out_dir: dir, timeout: 300,
     });
     assert.equal(r.ok, true, 'fr_frame 失败: ' + r.text);
     assert.equal(r.code, 'FRAME_PASS');
     assert.equal(r.result.parts, 4 + 4 * 3); // 4 立柱 + 3 层 × 4 梁
-    assert.equal(r.result.solids, r.result.parts);
-    assert.ok(Math.abs(r.result.bbox[0] - 400) < 1 && Math.abs(r.result.bbox[1] - 300) < 1 && Math.abs(r.result.bbox[2] - 600) < 1,
+    assert.equal(r.result.connectors, 24 * 9); // 24 接头 ×（1 托架 + 4 T 型螺母 + 4 螺栓）
+    assert.equal(r.result.solids, r.result.parts + r.result.connectors);
+    assert.ok(r.result.interference < 0.01, '连接件与型材干涉超标: ' + r.result.interference);
+    assert.ok(Math.abs(r.result.bbox[0] - 600) < 1 && Math.abs(r.result.bbox[1] - 500) < 1 && Math.abs(r.result.bbox[2] - 800) < 1,
         'bbox 与包络不符: ' + JSON.stringify(r.result.bbox));
 
     for (const [f, min] of [['E2EFrame.FCStd', 1000], ['E2EFrame.step', 1000], ['E2EFrame.bom.json', 100]]) {
@@ -34,12 +37,15 @@ try {
         assert.ok(statSync(path.join(dir, f)).size > min, f + ' 体积异常');
     }
     const bom = JSON.parse(readFileSync(path.join(dir, 'E2EFrame.bom.json'), 'utf8'));
-    assert.equal(bom.profile, '2020');
-    assert.equal(bom.cuts.find((c) => c.length === 600).qty, 4);
-    assert.equal(bom.cuts.find((c) => c.length === 360).qty, 6);
-    assert.equal(bom.cuts.find((c) => c.length === 260).qty, 6);
+    assert.equal(bom.profile, '4040');
+    assert.equal(bom.cuts.find((c) => c.length === 800).qty, 4);
+    assert.equal(bom.cuts.find((c) => c.length === 520).qty, 6); // X 梁 600 − 2×40
+    assert.equal(bom.cuts.find((c) => c.length === 420).qty, 6); // Y 梁 500 − 2×40
+    assert.equal(bom.connectors.corner_brackets, 24);
+    assert.equal(bom.connectors.t_nuts, 96);
+    assert.equal(bom.connectors.screws, 96);
     assert.ok(bom.weight_kg > 0);
-    console.log('E2E_GUI_PASS: 框架 400×600×300 2020×2 层生成（GUI 通道）+ STEP 回读 + BOM 落盘');
+    console.log('E2E_GUI_PASS: 框架 600×800×500 4040×2 层生成（GUI 通道）+ 连接件实放 216 件 + 干涉 ' + r.result.interference + ' + STEP 回读 + BOM 落盘');
     console.log('E2E_GUI_DONE');
 } finally {
     rmSync(dir, { recursive: true, force: true });

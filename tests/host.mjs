@@ -45,7 +45,7 @@ t('host: 每个工具都有完整契约字段', () => {
 t('host: VERSION 与 package.json 一致', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     assert.equal(VERSION, pkg.version);
-    assert.equal(VERSION, '0.1.0');
+    assert.equal(VERSION, '0.2.0');
 });
 
 ta('host: fr_frame 参数校验（节距 / 截面 / 层数 / timeout）不发起无头进程', async () => {
@@ -80,14 +80,16 @@ ta('host: fr_health 注入假 RPC：ping+status ok / ping 失败 → RPC_UNREACH
     assert.ok(profileDef('2020')); // 截面库可达
 });
 
-ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_PASS + BOM 落盘', async () => {
+ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_PASS + 连接件实放 BOM 落盘', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'framecad-host-'));
     try {
         const fake = createToolSpecs({ get: () => undefined }, {
             rpcImpl: async (method, args) => {
                 assert.equal(method, 'execute_code');
                 assert.ok(String(args[0]).includes('Part.makePolygon'));
-                return { ok: true, result: { success: true, message: 'FRAMECAD_JSON{"ok": true, "doc": "HostFrame", "parts": 16, "solids": 16, "bbox": [400, 300, 600], "fcstd": "' + path.join(dir, 'HostFrame.FCStd').replace(/\\/g, '/') + '", "step": "' + path.join(dir, 'HostFrame.step').replace(/\\/g, '/') + '"}' } };
+                assert.ok(String(args[0]).includes('Part.makeBox')); // 连接件实放
+                assert.ok(String(args[0]).includes('_inter')); // 干涉验收
+                return { ok: true, result: { success: true, message: 'FRAMECAD_JSON{"ok": true, "doc": "HostFrame", "parts": 16, "connectors": 216, "solids": 232, "interference": 0, "bbox": [400, 300, 600], "fcstd": "' + path.join(dir, 'HostFrame.FCStd').replace(/\\/g, '/') + '", "step": "' + path.join(dir, 'HostFrame.step').replace(/\\/g, '/') + '"}' } };
             },
         });
         const r = await fake.find((s) => s.spec.name === 'fr_frame').spec.execute({
@@ -96,6 +98,9 @@ ta('host: fr_frame 注入假 RPC：execute_code 返回 FRAMECAD_JSON → FRAME_P
         assert.equal(r.ok, true, r.text);
         assert.equal(r.code, 'FRAME_PASS');
         assert.equal(r.bom.cuts.find((c) => c.length === 600).qty, 4);
+        assert.equal(r.bom.connectors.corner_brackets, 24);
+        assert.equal(r.bom.connectors.t_nuts, 96);
+        assert.equal(r.bom.connectors.screws, 96);
         assert.ok(existsSync(path.join(dir, 'HostFrame.bom.json')));
     } finally {
         rmSync(dir, { recursive: true, force: true });
