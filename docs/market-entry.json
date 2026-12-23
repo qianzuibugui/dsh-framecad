@@ -1,0 +1,11 @@
+{
+  "name": "dsh-framecad",
+  "repository": { "type": "git", "url": "https://github.com/qianzuibugui/dsh-framecad.git" },
+  "description": {
+    "en": "FrameCAD: aluminum extrusion frame design with 2 fr_* tools on the freecadcmd headless channel — fr_health (freecadcmd probe) and fr_frame (overall size + levels + profile → post-and-beam assembly .FCStd + STEP + BOM cut list, with pitch-alignment and readback gates). Fully independent of dsh-freecad-plugin; no FreeCADMCP addon needed.",
+    "zh": "FrameCAD：铝型材框架设计，2 个 fr_* 工具走 freecadcmd 无头通道——fr_health（freecadcmd 探测）与 fr_frame（外形尺寸 + 层数 + 截面 → 立柱+横梁装配 .FCStd + STEP + BOM 切割清单，带节距对齐与回读验收）。与 dsh-freecad-plugin 完全独立，不需要 FreeCADMCP addon。"
+  },
+  "versions": [
+    { "version": "0.1.0", "notes": "首版：fr_health + fr_frame（2020/2040/2060/4040/4545/4080 截面库、butt 接布局、切割清单 BOM、回读验收），无头通道自带实现。" }
+  ]
+}

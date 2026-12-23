@@ -1,0 +1,6 @@
+# dsh-framecad bundle 层：装配时插入 host 插件 fiber。
+# 安装方式：plugin_manager action=install_bundle target=<本目录绝对路径>
+- insert:
+    - id: dsh-framecad
+      name: 'dsh-framecad'
+      config: {}

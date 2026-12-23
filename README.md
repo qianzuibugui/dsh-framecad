@@ -1,0 +1,33 @@
+# FrameCAD（dsh-framecad）
+
+铝型材框架设计插件：给外形尺寸、层数与截面，生成立柱+横梁装配（`.FCStd` + STEP）与 BOM 切割清单。
+
+**当前版本：v0.1.0**（2 个 `fr_*` 工具 · 1 读 + 1 写）
+
+## 独立性
+
+- 与 `dsh-freecad-plugin` **完全独立**：不 import 其任何代码，独立的 market-entry / CHANGELOG / 测试。
+- 只走 **freecadcmd 无头通道**：不需要 FreeCADMCP addon，不需要 GUI 会话；生成结果可用 `dsh-freecad-plugin` 的 GUI 工具打开精调。
+- 工具面：`fr_health`（freecadcmd 探测）、`fr_frame`（框架契约 op）。
+
+## 快速开始
+
+```text
+fr_health
+fr_frame(width=1200, height=800, depth=600, profile="2020", levels=2, name="Shelf")
+```
+
+输出：`Shelf.FCStd` + `Shelf.step` + `Shelf.bom.json`（切割清单 / 连接件估算 / 总重）。
+
+## 规则
+
+- 尺寸一律 20mm 节距整数倍（T 型螺母 / 连接件孔位对齐通则）。
+- 型材截面库：2020 / 2040 / 2060 / 4040 / 4545 / 4080（槽宽、壁厚、线密度内置）。
+- 验收：回读 STEP 的实体数与包围盒须与布局一致，否则 `FRAME_FAILED`。
+
+## 开发
+
+```bash
+npm test            # unit + host
+npm run test:headless  # freecadcmd 真跑小框架（需本机装 FreeCAD）
+```

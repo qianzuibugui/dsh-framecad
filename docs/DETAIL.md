@@ -1,0 +1,27 @@
+# FrameCAD 详情（v0.1.0）
+
+铝型材框架设计插件：参数化生成立柱+横梁框架装配、导出 STEP/FCStd、写 BOM 切割清单。
+
+## 通道
+
+- **仅 freecadcmd 无头**：`lib/headless.js` 自带实现（候选探测 config → `FC_FREECAD_CMD` → 安装目录扫描；`FC_HL_JSON` 结果标记 + `.result.json` 双通道兜底；未捕获异常 exit code 仍是 0，只认标记）。
+- 不依赖 FreeCADMCP addon，不依赖 `dsh-freecad-plugin` 的任何代码；`fr_health` 探测失败给修法。
+
+## 工具面
+
+| 工具 | 模式 | 说明 |
+|---|---|---|
+| `fr_health` | 读 | freecadcmd.exe 探测（found / not_found + fix） |
+| `fr_frame` | 写 | W/H/D（20mm 节距整数倍）+ levels + profile → 框架装配 + STEP/FCStd + BOM；回读实体数与包围盒验收 |
+
+## 领域模型
+
+- 截面库 `lib/profiles.js`：2020 / 2040 / 2060 / 4040 / 4545 / 4080（w/h、槽宽、槽深、壁厚、螺栓、线密度）；截面轮廓 = 外矩形四边各开居中矩形槽。
+- 布局 `lib/frame.js`：立柱外表面与包络齐平；横梁 butt 接（梁长 = 包络 − 2×立柱对应向尺寸）；层中心在 [ph/2, H−ph/2] 均匀分布。
+- BOM：按截面+长度合并切割清单；连接件估算（每梁端 1 角托架 + 2 T 型螺母 + 2 螺栓）；总重按线密度。
+
+## 已知边界
+
+- 不做承重 / 扭矩 / 挠度校核（需厂商载荷表）；连接件为估算口径。
+- 无 GUI 视口截图与 TechDraw（GUI-only）；精调请用 `dsh-freecad-plugin` 打开生成的 `.FCStd`。
+- 同文档并发写会互相覆盖（无头进程串行调用）。
