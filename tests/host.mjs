@@ -63,16 +63,31 @@ ta('host: fr_frame 参数校验（节距 / 截面 / 层数 / timeout）不发起
     assert.equal(bad5.code, 'INVALID_ARGS');
 });
 
-ta('host: fr_health 注入假 RPC：ping+status ok / ping 失败 → RPC_UNREACHABLE', async () => {
+ta('host: fr_health 注入假 RPC：ping+status+探针 ok / ping 失败 → RPC_UNREACHABLE / 探针失败软 ⚠', async () => {
     const good = createToolSpecs({ get: () => undefined }, {
-        rpcImpl: async (method) => method === 'ping'
-            ? { ok: true, result: 'pong' }
-            : { ok: true, result: { addon_version: 't', protocol_version: '7', gui_dispatch: { state: 'healthy', ready: true, queued_tasks: 0 } } },
+        rpcImpl: async (method) => {
+            if (method === 'ping') return { ok: true, result: 'pong' };
+            if (method === 'execute_code') return { ok: true, result: { success: true, message: 'FRAMECAD_PROBE_OK', output: '', error: '' } };
+            return { ok: true, result: { addon_version: 't', protocol_version: '7', gui_dispatch: { state: 'healthy', ready: true, queued_tasks: 0 } } };
+        },
     });
     const h = good.find((s) => s.spec.name === 'fr_health').spec;
     const r = await h.execute({});
     assert.equal(r.ok, true);
     assert.ok(r.text.includes('addon: t'));
+    assert.ok(r.text.includes('执行探针: ✓'), '探针 ✓ 行缺失: ' + r.text);
+    assert.equal(r.probe.ok, true);
+    // 探针失败（execute_code 不可用）：ping/status 仍通 → ok=true 但给 ⚠ 软信号
+    const probeBad = createToolSpecs({ get: () => undefined }, {
+        rpcImpl: async (method) => {
+            if (method === 'ping') return { ok: true, result: 'pong' };
+            if (method === 'execute_code') return { ok: false, kind: 'timeout', error: 'exec timed out' };
+            return { ok: true, result: { addon_version: 't', protocol_version: '7', gui_dispatch: { state: 'healthy', ready: true } } };
+        },
+    });
+    const r3 = await probeBad.find((s) => s.spec.name === 'fr_health').spec.execute({});
+    assert.equal(r3.ok, true, '探针失败不应翻 ok（软信号）');
+    assert.ok(r3.text.includes('⚠'), '探针失败应给 ⚠: ' + r3.text);
     const bad = createToolSpecs({ get: () => undefined }, {
         rpcImpl: async () => ({ ok: false, kind: 'unreachable', error: 'Connection refused' }),
     });
