@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "FrameCAD",
-    "description": "Aluminum extrusion frame design: give overall size, levels, profile, shelf mode and load class, get a post-and-beam assembly (.FCStd + STEP) with a BOM cut list (connectors / shelves / motherboard plate / diagonal braces placed per joint). Runs on the FreeCADMCP addon GUI channel, fully independent of dsh-freecad-plugin.",
+    "description": "Aluminum extrusion frame design: give overall size, levels, profile, shelf mode and load class, get a post-and-beam assembly (.FCStd + STEP), BOM cut list, cut-list CSV and 2D unfolded-drawing SVG. fr_frame runs on the FreeCADMCP addon GUI channel; fr_bom / fr_drawing are pure JS (no FreeCAD). Fully independent of dsh-freecad-plugin.",
     "detail": "docs/DETAIL.md"
   }
 }

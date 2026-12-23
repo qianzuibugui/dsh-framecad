@@ -10,6 +10,7 @@ import { computePanels, PANEL_DEFAULT_THICKNESS_MM } from '../lib/panels.js';
 import { computeMotherboard, FORM_FACTORS, boardStandoffX } from '../lib/motherboard.js';
 import { computeBraces, braceGeometry, bracePolicy, profileSeries, LOAD_CLASSES, LOAD_CLASS_DEFAULT, RECOMMENDED_SERIES, BRACE_AUTO_HEIGHT_MM } from '../lib/braces.js';
 import { buildBomCsv, STOCK_MM_DEFAULT } from '../lib/bomcsv.js';
+import { buildDrawingSvg } from '../lib/drawing.js';
 import { RPC_SNIPPET, rpcFailCode, findPython } from '../lib/rpc.js';
 import { ok, fail, invalidArgs, parseExecMarker } from '../lib/envelope.js';
 
@@ -413,6 +414,40 @@ t('bomcsv: 切割行 + 余料提示（每根可裁/需根数/每根余料）+ �
     const lrow = long.trim().split('\r\n')[1];
     assert.ok(lrow.includes('2020,6500,2,13000,0,2,-500'), lrow);
     assert.equal(STOCK_MM_DEFAULT, 6000);
+});
+
+t('drawing: 前视/侧视线框 + W/H/D 标注 + 矩形数；拉杆按 load_class 门控；主板板虚线', () => {
+    // 无拉杆框架（400×600×300 2020 L2 general H≤1200）
+    const args = { width: 400, height: 600, depth: 300, profile: '2020', levels: 2 };
+    const svg = buildDrawingSvg(args, computeLayout(args));
+    assert.ok(svg.startsWith('<svg'));
+    assert.ok(svg.includes('viewBox='));
+    assert.ok(svg.includes('id="front"'));
+    assert.ok(svg.includes('id="side"'));
+    assert.ok(svg.includes('W 400'));
+    assert.ok(svg.includes('H 600'));
+    assert.ok(svg.includes('D 300'));
+    // 矩形数：前视 包络1+立柱2+X梁3 = 6；侧视 包络1+立柱2+Y梁3 = 6 → 12
+    assert.equal((svg.match(/<rect/g) || []).length, 12);
+    // 无拉杆（策略关）
+    assert.ok(!svg.includes('拉杆'));
+    assert.ok(!svg.includes('#d33'));
+    // 有拉杆框架（1200×1240×500 4040 L2 general H>1200）
+    const args2 = { width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2 };
+    const svg2 = buildDrawingSvg(args2, computeLayout(args2));
+    assert.ok(svg2.includes('拉杆'));
+    assert.ok(svg2.includes('#d33'));
+    assert.ok(svg2.includes('43.99')); // 角度
+    // light 不画拉杆（即使高框架）
+    const svg3 = buildDrawingSvg({ ...args2, load_class: 'light' }, computeLayout(args2));
+    assert.ok(!svg3.includes('拉杆'));
+    // 主板安装板（440×440×360 2020 L2 atx）→ 虚线 + ATX 板 标注
+    const args4 = { width: 440, height: 440, depth: 360, profile: '2020', levels: 2, board: 'atx', shelf: 'none' };
+    const svg4 = buildDrawingSvg(args4, computeLayout(args4));
+    assert.ok(svg4.includes('ATX 板'));
+    assert.ok(svg4.includes('stroke-dasharray'));
+    // 未知截面抛错
+    assert.throws(() => buildDrawingSvg({ ...args, profile: '9999' }, computeLayout(args)), /未知型材截面/);
 });
 
 t('envelope: parseExecMarker 取 JSON 标记 / ERR 载荷 / 无标记', () => {

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "FrameCAD",
-    "description": "铝型材框架设计：给外形尺寸、层数、截面、层板与载荷分级，生成立柱+横梁装配（.FCStd + STEP）与 BOM 切割清单（连接件 / 层板 / 主板安装板 / 对角拉杆实放）。走 FreeCADMCP addon GUI 通道，与 dsh-freecad-plugin 完全独立。",
+    "description": "铝型材框架设计：给外形尺寸、层数、截面、层板与载荷分级，生成立柱+横梁装配（.FCStd + STEP）、BOM 切割清单、切割清单 CSV 下料单与 2D 展开图 SVG。fr_frame 走 FreeCADMCP addon GUI 通道；fr_bom / fr_drawing 纯 JS 不需 FreeCAD。与 dsh-freecad-plugin 完全独立。",
     "detail": "docs/DETAIL.md"
   }
 }

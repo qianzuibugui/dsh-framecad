@@ -22,8 +22,8 @@ const specs = createToolSpecs({ get: () => undefined }, {});
 const names = specs.map((s) => s.spec.name);
 const byName = (name) => specs.find((s) => s.spec.name === name);
 
-t('host: 工具面 3 个，名字唯一', () => {
-    assert.deepEqual([...names].sort(), ['fr_bom', 'fr_frame', 'fr_health']);
+t('host: 工具面 4 个，名字唯一', () => {
+    assert.deepEqual([...names].sort(), ['fr_bom', 'fr_drawing', 'fr_frame', 'fr_health']);
     assert.equal(new Set(specs.map((s) => s.key)).size, specs.length);
 });
 
@@ -45,7 +45,7 @@ t('host: 每个工具都有完整契约字段', () => {
 t('host: VERSION 与 package.json 一致', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     assert.equal(VERSION, pkg.version);
-    assert.equal(VERSION, '0.5.0');
+    assert.equal(VERSION, '0.6.0');
 });
 
 ta('host: fr_frame 参数校验（节距 / 截面 / 层数 / timeout）不发起无头进程', async () => {
@@ -149,6 +149,26 @@ ta('host: fr_bom 纯 JS 写 CSV（不需 FreeCAD）：BOM_PASS + 文件带 UTF-8
         // 框架参数非法透传
         const bad2 = await f.spec.execute({ width: 410, height: 600, depth: 300, profile: '2020', levels: 2 });
         assert.equal(bad2.code, 'INVALID_ARGS');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+ta('host: fr_drawing 纯 JS 写 SVG（不需 FreeCAD）：DRAWING_PASS + 文件含前视/侧视组 + 拉杆', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'framecad-dwg-'));
+    try {
+        const f = byName('fr_drawing');
+        const r = await f.spec.execute({ width: 1200, height: 1240, depth: 500, profile: '4040', levels: 2, name: 'Dwg', out_dir: dir });
+        assert.equal(r.ok, true, r.text);
+        assert.equal(r.code, 'DRAWING_PASS');
+        assert.ok(existsSync(path.join(dir, 'Dwg.svg')), 'SVG 未落盘');
+        const text = readFileSync(path.join(dir, 'Dwg.svg'), 'utf8');
+        assert.ok(text.startsWith('<svg'));
+        assert.ok(text.includes('id="front"') && text.includes('id="side"'));
+        assert.ok(text.includes('拉杆'), '高框架应含拉杆');
+        // 参数非法透传
+        const bad = await f.spec.execute({ width: 410, height: 600, depth: 300, profile: '2020', levels: 2 });
+        assert.equal(bad.code, 'INVALID_ARGS');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

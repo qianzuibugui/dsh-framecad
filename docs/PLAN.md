@@ -53,9 +53,15 @@
 
 ### v0.6.0 交付增强
 
-- 切割清单 CSV 导出（`fr_bom`：按长度分组的下料单，含余料提示）。
-- 2D 展开图 SVG（纯 JS 从布局参数生成前视 / 侧视线框图 + 尺寸标注，不依赖 TechDraw GUI）；接头编号引出线为后续可选（TechDraw GUI 通道，评估后再定）。
-- `fr_health` 增强：加 `execute_code` 空脚本探针，确认 GUI dispatch 真能执行（不只 ping 通）。
+- ✅ 切割清单 CSV 导出（`fr_bom` + `lib/bomcsv.js`：按截面+长度分组的下料单，含余料提示——每根可裁/需根数/每根余料，stock_mm 默认 6000；纯 JS 不需 FreeCAD；UTF-8 BOM）。单一下料提示，未做混排嵌套优化。
+- ✅ `fr_health` 增强：加 `execute_code` 空脚本探针（print 标记），确认 GUI dispatch 真能执行（不只 ping 通）。软信号（失败 ⚠ 不翻 ok）。GUI e2e 已验真实路径。
+- **2D 展开图 SVG 规格冻结（2026-12-23）**：新工具 `fr_drawing` + `lib/drawing.js`（纯函数，纯 JS，不依赖 TechDraw GUI）。
+  - 从 `computeLayout` 的布局参数生成**前视（X-Z）/ 侧视（Y-Z）**两幅正交线框图，并排 + 关键尺寸标注。
+  - 前视：包络矩形 W×H；立柱 2 竖矩形（前后立柱投影重合画 2）；每层 X 梁横矩形（梁高 ph、跨 pw..W−pw）；斜拉杆对角线（`braceGeometry` ok 时，端点立柱中心线 zA→zB）；主板安装板矩形（board≠none，前表面 x/z 范围，虚线区分）。Y 梁前视为侧向边缘不画。
+  - 侧视：包络矩形 D×H；立柱 2 竖矩形；每层 Y 梁横矩形。X 梁侧视边缘不画；斜拉杆在 X-Z 面、侧视不成对角，不画。
+  - 尺寸标注：前视标 W（下）+ H（左）；侧视标 D（下）。H 共享只在前视标。层间距/接头编号引出线为后续可选（本片不做）。
+  - 口径：示意线框（成员画外轮廓，非精确消隐工程图）；比例 scale = min(480/H, 820/max(W,D)) px/mm，viewBox 按内容自适应。
+  - 验收：unit（SVG 含 svg/viewBox/front/side 组、W/H/D 标注、立柱/梁矩形数、拉杆线）+ host（fr_drawing 落盘 .svg、参数校验）。纯 JS 不需 FreeCAD，无需 e2e。
 
 ### v1.0.0 发布
 

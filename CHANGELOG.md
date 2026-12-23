@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0] - 2026-12-23
+
+### Added
+
+- **fr_health 加 execute_code 空脚本探针**：ping + get_rpc_status 之外再跑一次 execute_code（print 标记），确认 GUI dispatch 真能执行（不只 ping 通）。软信号——探针失败给 ⚠ 行不翻 ok（ping/status 通即 ok=true），避免破坏只查可达性的调用方契约；回执带往返 ms。GUI e2e 已验真实路径。
+- **fr_bom 切割清单 CSV（`lib/bomcsv.js`）**：新工具，纯 JS 本地计算（不需 FreeCAD 在线）。与 fr_frame 同参 → 写 `<name>.bom.csv`：按截面+长度分组的切割行 + 余料提示（每根可裁 / 需根数 / 每根余料，原料长度 stock_mm 默认 6000mm）。落盘加 UTF-8 BOM（Excel/WPS 中文兼容）。余料为单一下料提示（每种长度单独占一根原料），未做混排嵌套优化；单根长于原料时负余料显Flag。
+- **fr_drawing 2D 展开图 SVG（`lib/drawing.js`）**：新工具，纯 JS（不需 FreeCAD / TechDraw）。与 fr_frame 同参 → 写 `<name>.svg`：前视（X-Z）+ 侧视（Y-Z）正交线框 + W/H/D 尺寸标注；含立柱 / 横梁 / 斜拉杆（按 load_class 门控）/ 主板安装板（虚线）示意。示意线框口径（成员画外轮廓，非精确消隐工程图）。接头编号引出线 / 层间距标注为后续可选。
+- envelope 加 BOM_PASS / BOM_FAILED / DRAWING_PASS 码；TOOL_ORDER 加 fr-bom / fr-drawing。
+
+### Changed
+
+- 工具面 2 → 4（fr_health / fr_frame / fr_bom / fr_drawing）；fr_bom 与 fr_drawing 为纯 JS 交付工具，不需 FreeCAD 在线（unit + host 全验，无需 e2e）。
+
 ## [0.5.0] - 2026-12-23
 
 ### Added
